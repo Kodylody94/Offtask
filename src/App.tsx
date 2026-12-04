@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { 
   Home, 
   Map, 
@@ -20,7 +20,7 @@ import {
   Copy,
   Plus,
   Trash2,
-  Share,
+  Download,
   Sparkles,
   Loader2,
   FileText,
@@ -30,18 +30,31 @@ import { motion, AnimatePresence } from 'motion/react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { useOutlineApiKeys } from './hooks/useOutlineApiKeys';
+import heroImage from './assets/images/podcast_hero_intellectual_1794001079015.jpg';
+import logoImage from './assets/images/off_task_brand_logo_1794001078496.jpg';
+import growthImage from './assets/images/growth_lab_visual_1794001078552.jpg';
 import { INITIAL_PLAN, INITIAL_EPISODES, RESOURCE_VAULT, type Phase, type Episode } from './data/planData';
-import { validateEpisodeForOutline, formatEpisodeExportNotes } from './utils/episodeUtils';
+import {
+  OUTLINE_PROVIDERS,
+  type OutlineProvider,
+  buildScriptOutlinePrompt,
+  buildStarterOutline,
+  validateEpisodeForOutline,
+  formatEpisodeExportNotes,
+} from './utils/episodeUtils';
+import { requestScriptOutline } from './utils/outlineApi';
 
 // --- Utilities ---
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-// --- Images ---
-const HERO_IMAGE = '/src/assets/images/podcast_hero_intellectual_1794001079015.jpg';
-const LOGO_IMAGE = '/src/assets/images/off_task_brand_logo_1794001078496.jpg';
-const GROWTH_IMAGE = '/src/assets/images/growth_lab_visual_1794001078552.jpg';
+const EPISODE_STATUSES = {
+  draft: 'Draft',
+  ready: 'Ready to record',
+  recorded: 'Recorded',
+} as const;
 
 // --- Components ---
 
@@ -77,16 +90,78 @@ export default function App() {
   const [activeView, setActiveView] = useState<'home' | 'roadmap' | 'episodes' | 'growth' | 'settings'>('home');
   const [plan, setPlan] = useLocalStorage<Phase[]>('off-task-plan', INITIAL_PLAN);
   const [episodes, setEpisodes] = useLocalStorage<Episode[]>('off-task-episodes', INITIAL_EPISODES);
+  const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(null);
+  const [episodeSearch, setEpisodeSearch] = useState('');
+  const [episodeStatus, setEpisodeStatus] = useState<'all' | Episode['status']>('all');
   const [isDarkMode, setIsDarkMode] = useLocalStorage('dark-mode', false);
+  const [savedOutlineMethod, setOutlineMethod] = useLocalStorage('off-task-outline-method', 'template');
+  const [outlineApiKeys, saveOutlineApiKey] = useOutlineApiKeys();
+  const [providerAvailability, setProviderAvailability] = useState<Record<OutlineProvider, boolean> | null>(null);
   const [generatingEpisodeId, setGeneratingEpisodeId] = useState<string | null>(null);
   const [outlineErrors, setOutlineErrors] = useState<Record<string, string>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const episodeHeading = useRef<HTMLHeadingElement>(null);
+  const episode = episodes.find(episode => episode.id === selectedEpisodeId);
+  const nextEpisode = episodes.find(episode => episode.status === 'ready')
+    ?? episodes.find(episode => episode.status === 'draft');
+  const search = episodeSearch.trim().toLowerCase();
+  const outlineMethod = savedOutlineMethod === 'gemini' || savedOutlineMethod === 'openai'
+    ? savedOutlineMethod
+    : 'template';
+  const browserApiKey = outlineMethod === 'template' ? '' : outlineApiKeys[outlineMethod];
+  const visibleEpisodes = episodes.filter(episode => (
+    (episodeStatus === 'all' || episode.status === episodeStatus)
+    && `${episode.title} ${episode.description}`.toLowerCase().includes(search)
+  ));
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (activeView === 'episodes') episodeHeading.current?.focus({ preventScroll: true });
+  }, [activeView, selectedEpisodeId]);
+
+  useEffect(() => {
+    if (activeView !== 'episodes' || !selectedEpisodeId || outlineMethod === 'template' || browserApiKey) return;
+
+    const controller = new AbortController();
+    setProviderAvailability(null);
+    fetch('/api/episodes/outline-providers', { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) return;
+        const availability = await response.json();
+        if (!controller.signal.aborted) {
+          setProviderAvailability(availability);
+        }
+      })
+      .catch(() => {
+        // Generation requests report their own errors if availability is unavailable.
+      });
+    return () => controller.abort();
+  }, [activeView, outlineMethod, selectedEpisodeId, browserApiKey]);
+
+  const selectedProviderMissingKey = outlineMethod !== 'template'
+    && !browserApiKey && providerAvailability?.[outlineMethod] !== true;
+  const isGenerating = generatingEpisodeId === episode?.id;
+  const errorMsg = episode && outlineErrors[episode.id];
+  const outline = episode?.scriptOutline ?? '';
+  const hasOutline = Boolean(outline.trim());
+  const outlineAction = outlineMethod === 'template' ? 'Build outline' : 'Generate outline';
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage(prev => (prev === msg ? null : prev));
     }, 3000);
+  };
+
+  const updateBrowserKey = (provider: OutlineProvider, value: string) => {
+    try {
+      saveOutlineApiKey(provider, value);
+      return true;
+    } catch {
+      showToast('Could not update the key. Check whether your browser allows site storage.');
+      return false;
+    }
   };
 
   // Stats
@@ -111,29 +186,40 @@ export default function App() {
     }));
   };
 
-  const copyToClipboard = (text: string, label = 'Copied to clipboard!') => {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
+  const copyToClipboard = async (text: string, label = 'Copied to clipboard!') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
+    } catch {
+      showToast('Could not copy to clipboard.');
     }
-    showToast(label);
+  };
+
+  const openEpisode = (id: string) => {
+    setSelectedEpisodeId(id);
+    setActiveView('episodes');
   };
 
   const addEpisode = () => {
     const newEpisode: Episode = {
       id: `e${Date.now()}`,
-      title: 'New Episode Idea',
+      title: '',
       description: '',
-      talkingPoints: ['Core psychological concept', 'Real-world sociology example'],
+      talkingPoints: [''],
       sociologyHooks: '',
       status: 'draft',
       scriptOutline: ''
     };
     setEpisodes(prev => [newEpisode, ...prev]);
+    setEpisodeSearch('');
+    setEpisodeStatus('all');
+    openEpisode(newEpisode.id);
     showToast('New episode outline created');
   };
 
   const deleteEpisode = (id: string) => {
     setEpisodes(prev => prev.filter(e => e.id !== id));
+    setSelectedEpisodeId(null);
     showToast('Episode outline deleted');
   };
 
@@ -148,24 +234,33 @@ export default function App() {
     }
   };
 
-  const exportEpisode = (episode: Episode) => {
+  const downloadEpisodeNotes = (episode: Episode) => {
     const text = formatEpisodeExportNotes(episode);
-    copyToClipboard(text, `Exported "${episode.title}" to clipboard!`);
+    const filename = episode.title.replace(/[^\p{L}\p{N} -]+/gu, ' ').slice(0, 100).trim();
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${filename || 'Untitled episode'} - notes.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const generateScriptOutline = async (episode: Episode) => {
-    const validation = validateEpisodeForOutline({
-      title: episode.title,
-      description: episode.description,
-      sociologyHooks: episode.sociologyHooks,
-      talkingPoints: episode.talkingPoints,
-    });
+    const validation = validateEpisodeForOutline(episode);
 
     if (!validation.valid) {
       setOutlineErrors(prev => ({
         ...prev,
         [episode.id]: validation.error || 'Invalid episode details.',
       }));
+      return;
+    }
+
+    if (outlineMethod === 'template') {
+      updateEpisode(episode.id, { scriptOutline: buildStarterOutline(episode) });
+      showToast('Starter outline added.');
       return;
     }
 
@@ -177,24 +272,30 @@ export default function App() {
     });
 
     try {
-      const response = await fetch('/api/episodes/generate-outline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: episode.title,
-          description: episode.description,
-          sociologyHooks: episode.sociologyHooks,
-          talkingPoints: episode.talkingPoints,
-        }),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to generate script outline.');
+      let scriptOutline: string;
+      if (browserApiKey) {
+        scriptOutline = await requestScriptOutline(outlineMethod, browserApiKey, buildScriptOutlinePrompt(episode));
+      } else {
+        const response = await fetch('/api/episodes/generate-outline', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: outlineMethod,
+            title: episode.title,
+            description: episode.description,
+            sociologyHooks: episode.sociologyHooks,
+            talkingPoints: episode.talkingPoints,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok || typeof data.scriptOutline !== 'string') {
+          throw new Error(data.error || 'Failed to generate script outline.');
+        }
+        scriptOutline = data.scriptOutline;
       }
 
-      updateEpisode(episode.id, { scriptOutline: data.scriptOutline });
-      showToast('Script outline generated!');
+      updateEpisode(episode.id, { scriptOutline });
+      showToast(`Script outline generated with ${OUTLINE_PROVIDERS[outlineMethod].label}.`);
     } catch (error: unknown) {
       const message =
         error instanceof Error
@@ -217,7 +318,7 @@ export default function App() {
       {/* Top Bar */}
       <header className="fixed top-0 left-0 right-0 z-50 h-14 border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-slate-200 dark:border-slate-800 flex items-center justify-between px-4">
         <div className="flex items-center gap-2">
-          <img src={LOGO_IMAGE} alt="Logo" className="w-8 h-8 rounded-lg" />
+          <img src={logoImage} alt="" className="w-8 h-8 rounded-lg" />
           <h1 className="text-sm font-bold tracking-tight">OFF TASK</h1>
         </div>
         <div className="flex items-center gap-2">
@@ -252,12 +353,32 @@ export default function App() {
         <ViewContainer active={activeView === 'home'}>
           <section className="space-y-6">
             <div className="relative rounded-2xl overflow-hidden aspect-[16/9] shadow-lg">
-              <img src={HERO_IMAGE} alt="Hero" className="object-cover w-full h-full" />
+              <img src={heroImage} alt="" className="object-cover w-full h-full" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex flex-col justify-end p-5">
-                <p className="text-orange-400 text-xs font-bold tracking-widest mb-1 uppercase">Mission Brief</p>
-                <h2 className="text-white text-2xl font-bold leading-tight">Growth & Development Planner</h2>
+                <h2 className="text-white text-2xl font-bold leading-tight">Podcast Planner</h2>
               </div>
             </div>
+
+            <section aria-labelledby="up-next" className="space-y-3">
+              <h3 id="up-next" className="text-lg font-bold">Up next</h3>
+              {nextEpisode ? (
+                <button
+                  type="button"
+                  onClick={() => openEpisode(nextEpisode.id)}
+                  className="flex w-full items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-orange-500 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm text-slate-500 dark:text-slate-400">{EPISODE_STATUSES[nextEpisode.status]}</span>
+                    <span className="block break-words font-bold">{nextEpisode.title.trim() || 'Untitled episode'}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="shrink-0 text-orange-600 dark:text-orange-400" size={20} />
+                </button>
+              ) : (
+                <button type="button" onClick={addEpisode} className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-bold text-white">
+                  New episode
+                </button>
+              )}
+            </section>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
@@ -270,7 +391,6 @@ export default function App() {
               <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Tasks Done</p>
                 <p className="text-2xl font-bold tabular-nums">{stats.completedTasks}/{stats.totalTasks}</p>
-                <p className="text-[10px] text-orange-500 mt-2 font-medium uppercase tracking-tighter">Action required</p>
               </div>
             </div>
 
@@ -363,208 +483,343 @@ export default function App() {
         {/* EPISODE PLANNER VIEW */}
         <ViewContainer active={activeView === 'episodes'}>
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-2xl font-bold mb-1">Episode Planner</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">Outline talking points & generate AI script structures.</p>
-              </div>
-              <button 
-                onClick={addEpisode}
-                aria-label="Add New Episode"
-                className="p-3 bg-orange-500 text-white rounded-full shadow-lg active:scale-95 transition-transform"
-              >
-                <Plus size={20} />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              {episodes.map((episode) => {
-                const isGenerating = generatingEpisodeId === episode.id;
-                const errorMsg = outlineErrors[episode.id];
-
-                return (
-                  <div key={episode.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
-                    <div className="flex items-start justify-between gap-4">
-                      <input 
-                        type="text"
-                        aria-label="Episode Title"
-                        value={episode.title}
-                        onChange={(e) => updateEpisode(episode.id, { title: e.target.value })}
-                        className="bg-transparent border-none p-0 text-lg font-bold w-full focus:ring-0 placeholder-slate-300"
-                        placeholder="Episode Title"
-                      />
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          onClick={() => exportEpisode(episode)}
-                          aria-label={`Export notes for ${episode.title}`}
-                          title="Export Episode Notes"
-                          className="p-2 text-slate-400 hover:text-orange-500 transition-colors"
-                        >
-                          <Share size={18} />
-                        </button>
-                        <button
-                          onClick={() => deleteEpisode(episode.id)}
-                          aria-label={`Delete ${episode.title}`}
-                          title="Delete Episode"
-                          className="p-2 text-slate-400 hover:text-red-500 transition-colors"
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <textarea 
-                      aria-label="Episode Description"
-                      value={episode.description}
-                      onChange={(e) => updateEpisode(episode.id, { description: e.target.value })}
-                      className="w-full bg-slate-50 dark:bg-slate-950/50 rounded-xl p-3 text-sm border-none focus:ring-1 focus:ring-orange-500/20 placeholder-slate-400 min-h-[80px]"
-                      placeholder="Short description or thesis statement..."
+            {episode ? (
+              <>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEpisodeId(null)}
+                    className="mb-3 inline-flex items-center gap-1 text-sm font-bold text-orange-700 dark:text-orange-400"
+                  >
+                    <ChevronRight size={16} className="rotate-180" />
+                    All episodes
+                  </button>
+                  <h2 ref={episodeHeading} tabIndex={-1} className="text-2xl font-bold">Episode Planner</h2>
+                </div>
+                <div key={episode.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
+                  <div className="flex items-start justify-between gap-4">
+                    <input
+                      type="text"
+                      aria-label="Episode Title"
+                      value={episode.title}
+                      onChange={(e) => updateEpisode(episode.id, { title: e.target.value })}
+                      className="w-full min-w-0 border-none bg-transparent p-0 text-lg font-bold placeholder-slate-500 focus:ring-0"
+                      placeholder="Episode Title"
                     />
-
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2 text-blue-500">
-                        <Brain size={14} />
-                        <p className="text-[10px] font-bold uppercase tracking-widest">Sociology Hooks</p>
-                      </div>
-                      <input 
-                        type="text"
-                        aria-label="Sociology Hooks"
-                        value={episode.sociologyHooks}
-                        onChange={(e) => updateEpisode(episode.id, { sociologyHooks: e.target.value })}
-                        className="w-full bg-transparent border-b border-slate-100 dark:border-slate-800 pb-1 text-sm focus:border-orange-500 transition-colors"
-                        placeholder="e.g. Impact of social media on empathy"
-                      />
-                    </div>
-
-                    <div className="space-y-3">
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Talking Points</p>
-                      <div className="space-y-2">
-                        {episode.talkingPoints.map((point, i) => (
-                          <div key={i} className="flex items-center gap-2">
-                            <div className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />
-                            <input 
-                              type="text"
-                              aria-label={`Talking point ${i + 1}`}
-                              value={point}
-                              placeholder="Enter talking point..."
-                              onChange={(e) => {
-                                const newPoints = [...episode.talkingPoints];
-                                newPoints[i] = e.target.value;
-                                updateEpisode(episode.id, { talkingPoints: newPoints });
-                              }}
-                              className="bg-transparent border-none p-0 text-sm w-full focus:ring-0"
-                            />
-                            <button 
-                              onClick={() => {
-                                const newPoints = episode.talkingPoints.filter((_, idx) => idx !== i);
-                                updateEpisode(episode.id, { talkingPoints: newPoints });
-                              }}
-                              aria-label={`Remove talking point ${i + 1}`}
-                              className="text-slate-300 hover:text-red-500 p-1"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        ))}
-                        <button 
-                          onClick={() => updateEpisode(episode.id, { talkingPoints: [...episode.talkingPoints, ''] })}
-                          className="text-xs text-orange-500 font-bold flex items-center gap-1 mt-1"
-                        >
-                          <Plus size={14} /> ADD POINT
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Gemini Script Outline Generator */}
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
-                          <FileText size={14} className="text-orange-500" />
-                          <span className="text-xs font-bold">Script Outline</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => generateScriptOutline(episode)}
-                          disabled={isGenerating}
-                          className={cn(
-                            "px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0",
-                            isGenerating
-                              ? "bg-orange-500/70 text-white cursor-wait"
-                              : "bg-orange-500 hover:bg-orange-600 text-white shadow-sm active:scale-[0.98]"
-                          )}
-                        >
-                          {isGenerating ? (
-                            <>
-                              <Loader2 size={14} className="animate-spin" />
-                              Generating Outline...
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles size={14} />
-                              {episode.scriptOutline ? 'Regenerate Script Outline' : 'Generate Script Outline'}
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      {errorMsg && (
-                        <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 flex items-start gap-2 text-xs text-red-600 dark:text-red-300">
-                          <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                          <span>{errorMsg}</span>
-                        </div>
-                      )}
-
-                      {episode.scriptOutline && (
-                        <div className="space-y-2">
-                          <textarea
-                            aria-label={`Script Outline for ${episode.title}`}
-                            value={episode.scriptOutline}
-                            onChange={(e) => updateEpisode(episode.id, { scriptOutline: e.target.value })}
-                            rows={10}
-                            className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 text-xs leading-relaxed font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-orange-500"
-                          />
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => copyToClipboard(episode.scriptOutline || '', 'Script outline copied!')}
-                              className="text-xs font-bold text-orange-500 hover:text-orange-600 flex items-center gap-1.5"
-                            >
-                              <Copy size={12} />
-                              Copy Script Outline
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2">
-                      {(['draft', 'ready', 'recorded'] as const).map((status) => (
-                        <button
-                          key={status}
-                          onClick={() => updateEpisode(episode.id, { status })}
-                          className={cn(
-                            "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter transition-all",
-                            episode.status === status 
-                              ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" 
-                              : "bg-slate-100 dark:bg-slate-800 text-slate-400"
-                          )}
-                        >
-                          {status}
-                        </button>
-                      ))}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => downloadEpisodeNotes(episode)}
+                        aria-label={`Download notes for ${episode.title.trim() || 'Untitled episode'}`}
+                        title="Download episode notes"
+                        className="p-2 text-slate-400 hover:text-orange-500 transition-colors"
+                      >
+                        <Download size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(formatEpisodeExportNotes(episode), 'Episode notes copied.')}
+                        aria-label="Copy episode notes"
+                        title="Copy episode notes"
+                        className="p-2 text-slate-500 hover:text-orange-600 dark:text-slate-400"
+                      >
+                        <Copy size={18} />
+                      </button>
+                      <button
+                        onClick={() => deleteEpisode(episode.id)}
+                        aria-label={`Delete ${episode.title.trim() || 'Untitled episode'}`}
+                        title="Delete Episode"
+                        className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                      >
+                        <Trash2 size={18} />
+                      </button>
                     </div>
                   </div>
-                );
-              })}
+                  <div role="group" aria-label="Episode status" className="flex flex-wrap items-center gap-2">
+                    {(Object.keys(EPISODE_STATUSES) as Episode['status'][]).map(status => (
+                      <button
+                        key={status}
+                        aria-pressed={episode.status === status}
+                        onClick={() => updateEpisode(episode.id, { status })}
+                        className={cn(
+                          "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter transition-all",
+                          episode.status === status
+                            ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        )}
+                      >
+                        {EPISODE_STATUSES[status]}
+                      </button>
+                    ))}
+                  </div>
 
-              {episodes.length === 0 && (
-                <div className="text-center py-12 px-4 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-3xl">
-                  <Mic2 className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-                  <p className="text-slate-500">No episodes planned yet.</p>
-                  <p className="text-xs text-slate-400 mt-1">Tap the + button to start your first outline.</p>
+                  <textarea
+                    aria-label="Episode Description"
+                    value={episode.description}
+                    onChange={(e) => updateEpisode(episode.id, { description: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-950/50 rounded-xl p-3 text-sm border-none focus:ring-1 focus:ring-orange-500/20 placeholder-slate-400 min-h-[80px]"
+                    placeholder="Short description or thesis statement..."
+                  />
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-blue-500">
+                      <Brain size={14} />
+                      <p className="text-[10px] font-bold uppercase tracking-widest">Sociology Hooks</p>
+                    </div>
+                    <input
+                      type="text"
+                      aria-label="Sociology Hooks"
+                      value={episode.sociologyHooks}
+                      onChange={(e) => updateEpisode(episode.id, { sociologyHooks: e.target.value })}
+                      className="w-full bg-transparent border-b border-slate-100 dark:border-slate-800 pb-1 text-sm focus:border-orange-500 transition-colors"
+                      placeholder="e.g. Impact of social media on empathy"
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Talking Points</p>
+                    <div className="space-y-2">
+                      {episode.talkingPoints.map((point, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <div className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />
+                          <input
+                            type="text"
+                            aria-label={`Talking point ${i + 1}`}
+                            value={point}
+                            placeholder="Enter talking point..."
+                            onChange={(e) => {
+                              const newPoints = [...episode.talkingPoints];
+                              newPoints[i] = e.target.value;
+                              updateEpisode(episode.id, { talkingPoints: newPoints });
+                            }}
+                            className="bg-transparent border-none p-0 text-sm w-full focus:ring-0"
+                          />
+                          <button
+                            onClick={() => {
+                              const newPoints = episode.talkingPoints.filter((_, idx) => idx !== i);
+                              updateEpisode(episode.id, { talkingPoints: newPoints });
+                            }}
+                            aria-label={`Remove talking point ${i + 1}`}
+                            className="text-slate-300 hover:text-red-500 p-1"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        onClick={() => updateEpisode(episode.id, { talkingPoints: [...episode.talkingPoints, ''] })}
+                        className="text-xs text-orange-500 font-bold flex items-center gap-1 mt-1"
+                      >
+                        <Plus size={14} /> ADD POINT
+                      </button>
+                    </div>
+                  </div>
+                  {/* Script Outline Generator */}
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                    <div className="space-y-2">
+                      <label htmlFor="outline-method" className="block text-sm font-bold">Outline provider</label>
+                      <select
+                        id="outline-method"
+                        value={outlineMethod}
+                        onChange={event => setOutlineMethod(event.target.value)}
+                        disabled={generatingEpisodeId !== null}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        <option value="template">Built-in template</option>
+                        {Object.entries(OUTLINE_PROVIDERS).map(([id, provider]) => (
+                          <option key={id} value={id}>{provider.label}</option>
+                        ))}
+                      </select>
+                      {outlineMethod !== 'template' && browserApiKey && (
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                          <span role="status">{OUTLINE_PROVIDERS[outlineMethod].label} API key saved in this browser.</span>
+                          <button
+                            type="button"
+                            onClick={() => updateBrowserKey(outlineMethod, '')}
+                            className="font-bold text-orange-700 dark:text-orange-400"
+                          >
+                            Remove key
+                          </button>
+                        </div>
+                      )}
+                      {outlineMethod !== 'template' && !browserApiKey && (
+                        <form
+                          key={outlineMethod}
+                          method="post"
+                          className="space-y-2"
+                          onSubmit={event => {
+                            event.preventDefault();
+                            const form = event.currentTarget;
+                            const value = String(new FormData(form).get('apiKey') ?? '').trim();
+                            if (!/^[!-~]+$/.test(value)) {
+                              showToast('Paste an API key without spaces.');
+                              return;
+                            }
+                            if (updateBrowserKey(outlineMethod, value)) form.reset();
+                          }}
+                        >
+                          <label htmlFor="outline-api-key" className="block text-sm font-bold">
+                            {outlineMethod === 'gemini' ? 'Gemini' : 'OpenAI'} API key
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            <input
+                              id="outline-api-key"
+                              name="apiKey"
+                              type="password"
+                              autoComplete="off"
+                              spellCheck={false}
+                              aria-describedby="outline-api-key-help"
+                              required
+                              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                            />
+                            <button type="submit" className="rounded-xl bg-orange-600 px-3 py-2 text-sm font-bold text-white">
+                              Use key
+                            </button>
+                          </div>
+                          <p id="outline-api-key-help" className="text-xs text-slate-600 dark:text-slate-300">
+                            Saved in this browser until you remove it. Use a device you trust.
+                          </p>
+                        </form>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                        <FileText size={14} className="text-orange-500" />
+                        <span className="text-xs font-bold">Script Outline</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => generateScriptOutline(episode)}
+                        disabled={generatingEpisodeId !== null || selectedProviderMissingKey}
+                        className={cn(
+                          "px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 disabled:opacity-60",
+                          isGenerating
+                            ? "bg-orange-500/70 text-white cursor-wait"
+                            : "bg-orange-500 hover:bg-orange-600 text-white shadow-sm active:scale-[0.98]"
+                        )}
+                      >
+                        {isGenerating ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin" />
+                            Generating Outline...
+                          </>
+                        ) : (
+                          <>
+                            {outlineMethod !== 'template' && <Sparkles size={14} />}
+                            {hasOutline ? 'Replace outline' : outlineAction}
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    {errorMsg && (
+                      <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 flex items-start gap-2 text-xs text-red-600 dark:text-red-300">
+                        <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                        <span>{errorMsg}</span>
+                      </div>
+                    )}
+                    <div className="space-y-2">
+                      <textarea
+                        aria-label={`Script Outline for ${episode.title}`}
+                        value={outline}
+                        placeholder="Write your own outline or build one from your talking points."
+                        onChange={(e) => updateEpisode(episode.id, { scriptOutline: e.target.value })}
+                        rows={8}
+                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 text-xs leading-relaxed font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-orange-500"
+                      />
+                      {hasOutline && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(outline, 'Script outline copied!')}
+                            className="text-xs font-bold text-orange-500 hover:text-orange-600 flex items-center gap-1.5"
+                          >
+                            <Copy size={12} />
+                            Copy Script Outline
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 ref={episodeHeading} tabIndex={-1} className="text-2xl font-bold">Episode Planner</h2>
+                  <button
+                    type="button"
+                    onClick={addEpisode}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-sm font-bold text-white"
+                  >
+                    <Plus size={16} />
+                    New episode
+                  </button>
+                </div>
+                {episodes.length > 0 ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                      <label className="space-y-1.5 text-sm font-bold">
+                        <span className="block">Search episodes</span>
+                        <input
+                          type="search"
+                          value={episodeSearch}
+                          onChange={event => setEpisodeSearch(event.target.value)}
+                          placeholder="Title or description"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-normal dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </label>
+                      <label className="space-y-1.5 text-sm font-bold">
+                        <span className="block">Filter by status</span>
+                        <select
+                          value={episodeStatus}
+                          onChange={event => setEpisodeStatus(event.target.value as typeof episodeStatus)}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-normal dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <option value="all">All statuses</option>
+                          {Object.entries(EPISODE_STATUSES).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {visibleEpisodes.length > 0 ? (
+                      <ul className="space-y-2">
+                        {visibleEpisodes.map(item => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => openEpisode(item.id)}
+                              className="flex w-full items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-orange-500 dark:border-slate-800 dark:bg-slate-900"
+                            >
+                              <span className="min-w-0">
+                                <span className="block break-words font-bold">{item.title.trim() || 'Untitled episode'}</span>
+                                <span className="block text-sm text-slate-600 dark:text-slate-400">{EPISODE_STATUSES[item.status]}</span>
+                              </span>
+                              <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-orange-600 dark:text-orange-400" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="space-y-2">
+                        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">No episodes found.</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEpisodeSearch('');
+                            setEpisodeStatus('all');
+                          }}
+                          className="text-sm font-bold text-orange-700 dark:text-orange-400"
+                        >
+                          Clear filters
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
+                    No episodes yet. Select New episode to start planning.
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </ViewContainer>
 
@@ -577,7 +832,7 @@ export default function App() {
             </div>
 
             <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm">
-              <img src={GROWTH_IMAGE} alt="Growth" className="w-full h-32 object-cover" />
+              <img src={growthImage} alt="" className="w-full h-32 object-cover" loading="lazy" />
               <div className="p-4 bg-white dark:bg-slate-900">
                 <h4 className="font-bold text-sm mb-1">The "Shorts-First" Strategy</h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
@@ -670,17 +925,21 @@ export default function App() {
       </main>
 
       {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 h-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe px-4 flex items-center justify-around">
-        {[
+      <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 h-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe px-4 flex items-center justify-around">
+        {([
           { id: 'home', icon: Home, label: 'Home' },
           { id: 'roadmap', icon: Map, label: 'Roadmap' },
           { id: 'episodes', icon: Mic2, label: 'Episodes' },
           { id: 'growth', icon: TrendingUp, label: 'Growth' },
           { id: 'settings', icon: Settings, label: 'System' },
-        ].map((item) => (
+        ] as const).map((item) => (
           <button
             key={item.id}
-            onClick={() => setActiveView(item.id as any)}
+            aria-current={activeView === item.id ? 'page' : undefined}
+            onClick={() => {
+              setSelectedEpisodeId(null);
+              setActiveView(item.id);
+            }}
             className={cn(
               "flex flex-col items-center justify-center gap-1 w-16 h-16 transition-colors",
               activeView === item.id ? "text-orange-500" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"

@@ -2,24 +2,19 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
+  OUTLINE_PROVIDERS,
+  type OutlineProvider,
   validateEpisodeForOutline,
   buildScriptOutlinePrompt,
 } from './src/utils/episodeUtils.ts';
+import { OutlineRequestError, requestScriptOutline } from './src/utils/outlineApi.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-function getGenAIClient() {
-  return new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+function getOutlineApiKey(provider: OutlineProvider) {
+  return process.env[OUTLINE_PROVIDERS[provider].apiKeyName]?.trim();
 }
 
 async function startServer() {
@@ -28,85 +23,58 @@ async function startServer() {
 
   app.use(express.json());
 
+  app.get('/api/episodes/outline-providers', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+      gemini: Boolean(getOutlineApiKey('gemini')),
+      openai: Boolean(getOutlineApiKey('openai')),
+    });
+  });
+
   app.post('/api/episodes/generate-outline', async (req, res) => {
+    const { provider = 'gemini', title, description, sociologyHooks, talkingPoints }: {
+      provider?: unknown;
+      title?: unknown;
+      description?: unknown;
+      sociologyHooks?: unknown;
+      talkingPoints?: unknown;
+    } = req.body ?? {};
+    if (provider !== 'gemini' && provider !== 'openai') {
+      res.status(400).json({ error: 'Choose Gemini Pro or ChatGPT (OpenAI).' });
+      return;
+    }
+
+    const episode = {
+      title: typeof title === 'string' ? title : '',
+      description: typeof description === 'string' ? description : '',
+      sociologyHooks: typeof sociologyHooks === 'string' ? sociologyHooks : '',
+      talkingPoints: Array.isArray(talkingPoints)
+        ? talkingPoints.filter(point => typeof point === 'string')
+        : [],
+    };
+    const validation = validateEpisodeForOutline(episode);
+    if (!validation.valid) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+
+    const { label, apiKeyName } = OUTLINE_PROVIDERS[provider];
+    const pageKey = provider === 'gemini' ? req.get('X-Gemini-API-Key')?.trim() : undefined;
+    const apiKey = pageKey || getOutlineApiKey(provider);
+    if (!apiKey) {
+      res.status(503).json({ error: `Add ${apiKeyName} in environment settings to use ${label}.` });
+      return;
+    }
+
     try {
-      const { title, description, sociologyHooks, talkingPoints } = req.body ?? {};
-      const validation = validateEpisodeForOutline({
-        title: typeof title === 'string' ? title : '',
-        description: typeof description === 'string' ? description : '',
-        sociologyHooks: typeof sociologyHooks === 'string' ? sociologyHooks : '',
-        talkingPoints: Array.isArray(talkingPoints) ? talkingPoints : [],
-      });
-
-      if (!validation.valid) {
-        res.status(400).json({ error: validation.error });
-        return;
+      const model = provider === 'gemini' ? process.env.GEMINI_MODEL : process.env.OPENAI_MODEL;
+      const scriptOutline = await requestScriptOutline(provider, apiKey, buildScriptOutlinePrompt(episode), model);
+      res.json({ scriptOutline });
+    } catch (error) {
+      if (error instanceof OutlineRequestError) {
+        res.status(error.status).json({ error: error.message });
+      } else {
+        res.status(502).json({ error: `Couldn't generate an outline with ${label}. Please try again.` });
       }
-
-      if (!process.env.GEMINI_API_KEY) {
-        res.status(500).json({
-          error:
-            'GEMINI_API_KEY is not configured. Please check the API key in the Settings > Secrets panel.',
-        });
-        return;
-      }
-
-      const ai = getGenAIClient();
-      const prompt = buildScriptOutlinePrompt({
-        title,
-        description,
-        sociologyHooks,
-        talkingPoints,
-      });
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are an expert podcast producer and behavioral science writer for the "Off Task" podcast, which blends sociology, psychology, and hot topics. Write clear, engaging, structured podcast script outlines in plain text with clean section headings and bullet points. Keep the outline concise, practical for beginner hosts, and under 450 words.',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      });
-
-      const outline = (response.text ?? '').trim();
-      if (!outline) {
-        res.status(502).json({
-          error: 'The AI model returned an empty outline. Please try again.',
-        });
-        return;
-      }
-
-      res.json({ scriptOutline: outline });
-    } catch (error: unknown) {
-      console.error('Error generating script outline:', error);
-      const errMessage =
-        error instanceof Error ? error.message : 'Unexpected server error';
-
-      if (
-        errMessage.includes('PERMISSION_DENIED') ||
-        errMessage.includes('API_KEY_INVALID') ||
-        errMessage.includes('403') ||
-        errMessage.includes('API key not valid')
-      ) {
-        res.status(403).json({
-          error:
-            'API key error: Please check your Gemini API key in the Settings > Secrets panel.',
-        });
-        return;
-      }
-
-      if (errMessage.includes('RESOURCE_EXHAUSTED') || errMessage.includes('429')) {
-        res.status(429).json({
-          error:
-            'Rate limit or quota reached. Upgrading to a paid tier in Settings > Secrets increases your quota.',
-        });
-        return;
-      }
-
-      res.status(500).json({
-        error: `Failed to generate script outline: ${errMessage}`,
-      });
     }
   });
 
