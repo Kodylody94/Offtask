@@ -1,6 +1,6 @@
 {
-  "name": "Off Task · Podcast Planner",
-  "description": "Plan episodes, build recording outlines, and grow the Off Task sociology and psychology podcast.",
+  "name": "Off Task Podcast · Planner",
+  "description": "Episode planning for Off Task, a three-host podcast about culture, relationships, current events, and strange stories.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

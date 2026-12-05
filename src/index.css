@@ -1,27 +1,38 @@
+@import "@fontsource/bungee/latin-400.css";
+@import "@fontsource/poppins/latin-600.css";
+@import "@fontsource/poppins/latin-700.css";
+@import "@fontsource-variable/montserrat";
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-paper: #f7f3eb;
-  --color-card: #fffcf7;
-  --color-ink-50: #f4efe5;
-  --color-ink-100: #eee7da;
-  --color-ink-200: #e3d9ca;
-  --color-ink-300: #c9bcaa;
-  --color-ink-400: #a99a89;
-  --color-ink-500: #75685a;
-  --color-ink-600: #625448;
-  --color-ink-700: #504439;
-  --color-ink-800: #392f28;
-  --color-ink-900: #29211b;
-  --color-ink-950: #1b1612;
-  --color-copper-50: #f9e9dd;
-  --color-copper-300: #f1aa87;
-  --color-copper-400: #e38560;
-  --color-copper-500: #c7653b;
-  --color-copper-600: #ad4e2d;
-  --color-copper-700: #8b3a21;
-  --color-copper-800: #71301b;
+  --font-sans: "Montserrat Variable", system-ui, sans-serif;
+  --font-display: "Bungee", system-ui, sans-serif;
+  --font-ui: "Poppins", system-ui, sans-serif;
+  --color-paper: #fff6e7;
+  --color-card: #fffdf8;
+  --color-ink-50: #f5effb;
+  --color-ink-100: #eee3f7;
+  --color-ink-200: #e3d6ef;
+  --color-ink-300: #d3c1e3;
+  --color-ink-400: #b9a7ce;
+  --color-ink-500: #6e587f;
+  --color-ink-600: #5c456f;
+  --color-ink-700: #4c3460;
+  --color-ink-800: #39234f;
+  --color-ink-900: #28173e;
+  --color-ink-950: #1b0f2e;
+  --color-brand-50: #f1e7ff;
+  --color-brand-300: #dbbaff;
+  --color-brand-400: #b987ff;
+  --color-brand-500: #7b2ff7;
+  --color-brand-600: #6920df;
+  --color-brand-700: #5415b7;
+  --color-brand-800: #42108f;
+  --color-vibe-pink: #ff3fb4;
+  --color-retro-lime: #c8ff3d;
+  --color-electric-teal: #21e6e0;
+  --color-tangie: #ff8a32;
 }
 
 @layer base {
@@ -37,12 +48,72 @@
     color-scheme: dark;
   }
 
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+
+  :where(h3, h4, button, label, select) {
+    font-family: var(--font-ui);
+  }
+
   :where(button, a, input, select, textarea):focus-visible {
-    outline: 2px solid var(--color-copper-600);
+    outline: 2px solid var(--color-brand-600);
     outline-offset: 3px;
   }
 
   .dark :where(button, a, input, select, textarea):focus-visible {
-    outline-color: var(--color-copper-300);
+    outline-color: var(--color-brand-300);
   }
+}
+
+.brand-checker {
+  background-color: var(--color-paper);
+  background-image: conic-gradient(var(--color-ink-950) 25%, transparent 0 50%, var(--color-ink-950) 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+
+.brand-avatar {
+  background-size: 9px 9px;
+}
+
+.brand-smile::before {
+  content: "";
+  position: absolute;
+  top: 24%;
+  left: 28%;
+  width: 2.5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-ink-950);
+  box-shadow: 8px 0 var(--color-ink-950);
+}
+
+.brand-smile::after {
+  content: "";
+  position: absolute;
+  left: 23%;
+  right: 23%;
+  bottom: 21%;
+  height: 5px;
+  border-bottom: 1.8px solid var(--color-ink-950);
+  border-radius: 50%;
+}
+
+.brand-stage {
+  background-image:
+    radial-gradient(ellipse at 83% 28%, #55237e, transparent 64%),
+    linear-gradient(135deg, var(--color-ink-950), #301550);
+}
+
+.brand-waves {
+  background: repeating-radial-gradient(
+    ellipse at 100% 100%,
+    var(--color-brand-500) 0 11px,
+    var(--color-vibe-pink) 11px 16px,
+    var(--color-tangie) 16px 21px,
+    var(--color-electric-teal) 21px 26px,
+    var(--color-ink-950) 26px 35px
+  );
+  mask-image: linear-gradient(105deg, transparent 12%, black 94%);
 }

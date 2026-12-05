@@ -37,7 +37,7 @@ test('buildScriptOutlinePrompt includes title, hooks, and numbered talking point
   });
 
   assert.ok(prompt.includes('EPISODE TITLE: The Psychology of Ghosting'));
-  assert.ok(prompt.includes('SOCIOLOGY & PSYCHOLOGY HOOK: Empathy decay in digital spaces'));
+  assert.ok(prompt.includes('DISCUSSION HOOK: Empathy decay in digital spaces'));
   assert.ok(prompt.includes('1. Weak ties theory'));
   assert.ok(prompt.includes('2. Avoidant attachment triggers'));
 });

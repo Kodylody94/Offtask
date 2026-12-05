@@ -55,7 +55,7 @@ export function buildStarterOutline(input: OutlineGenerationInput): string {
     '',
     '3. Main conversation',
     ...points.map((point, index) => `   ${index + 1}. ${point}`),
-    '   For each point, add a real example and explain what it reveals about behavior or social norms.',
+    '   Invite each host to offer a take. Add a real example and leave room for a different perspective.',
     '',
     '4. Clip moment',
     'Pick one surprising takeaway. Give just enough context for the clip to stand on its own.',
@@ -72,18 +72,18 @@ export function buildScriptOutlinePrompt(input: OutlineGenerationInput): string 
   const cleanPoints = getTalkingPoints(input);
 
   return [
-    `Create a detailed, ready-to-record podcast script outline for the "Off Task" podcast (a show exploring sociology, psychology, and hot topics).`,
+    `Create a ready-to-record outline for Off Task Podcast, a three-host show about culture, relationships, current events, and strange stories.`,
     ``,
     `EPISODE TITLE: ${cleanTitle}`,
     cleanDesc ? `EPISODE THESIS / DESCRIPTION: ${cleanDesc}` : null,
-    cleanHooks ? `SOCIOLOGY & PSYCHOLOGY HOOK: ${cleanHooks}` : null,
+    cleanHooks ? `DISCUSSION HOOK: ${cleanHooks}` : null,
     `KEY TALKING POINTS:`,
     ...cleanPoints.map((pt, idx) => `${idx + 1}. ${pt}`),
     ``,
     `Structure the script outline clearly with the following sections:`,
     `1. Cold Open Hook (0:00 - 1:30): A provocative question or real-world observation to grab listeners immediately.`,
-    `2. Intro & Thesis Framing (1:30 - 4:00): How to introduce the topic through a sociological and psychological lens.`,
-    `3. Segment-by-Segment Deep Dive: Expand each talking point into concrete host prompts, psychological frameworks, and transition cues.`,
+    `2. Introduce the topic (1:30 - 4:00): Explain what prompted the conversation and why it matters.`,
+    `3. Main conversation: Give all three hosts room for distinct takes, with concrete prompts, examples, and transitions.`,
     `4. "Off Task" Hot Take & Clip Moment: A punchy 45-second vertical video clip moment designed for TikTok/Reels discovery.`,
     `5. Outro & Listener Call-to-Action: A thought-provoking closing question to drive comments and community discussion.`,
   ]
@@ -101,7 +101,7 @@ export function formatEpisodeExportNotes(episode: Episode): string {
       : '- (No talking points added yet)';
 
   const sections = [
-    'OFF TASK · RECORDING NOTES',
+    'OFF TASK PODCAST · RECORDING NOTES',
     '',
     `EPISODE: ${episode.title}`,
     `STATUS: ${episode.status.toUpperCase()}`,
@@ -110,7 +110,7 @@ export function formatEpisodeExportNotes(episode: Episode): string {
     `TALKING POINTS:`,
     pointsList,
     ``,
-    `SOCIOLOGY HOOKS:`,
+    `DISCUSSION HOOK:`,
     episode.sociologyHooks || 'N/A',
   ];
 

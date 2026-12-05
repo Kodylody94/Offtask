@@ -1,7 +1,7 @@
 import { OUTLINE_PROVIDERS, type OutlineProvider } from './episodeUtils.ts';
 
 const outlineInstructions =
-  'You are an expert podcast producer and behavioral science writer for the "Off Task" podcast, which blends sociology, psychology, and hot topics. Write clear, engaging, structured podcast script outlines in plain text with clean section headings and bullet points. Keep the outline concise, practical for beginner hosts, and under 450 words.';
+  'Produce recording outlines for Off Task Podcast, a three-host show about culture, relationships, current events, and strange stories. The voice is funny, candid, bold, and relatable. Give the three hosts room for different perspectives and natural detours. Use plain text with clear headings and bullet points, and keep the outline under 450 words.';
 
 type GeminiContent = {
   candidates?: Array<{
