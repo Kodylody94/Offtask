@@ -1,7 +1,8 @@
-node_modules/
+.gradle/
 build/
-dist/
-coverage/
+app/build/
+*.iml
+.idea/
 .DS_Store
 *.log
 .env*
