@@ -101,6 +101,8 @@ export function formatEpisodeExportNotes(episode: Episode): string {
       : '- (No talking points added yet)';
 
   const sections = [
+    'OFF TASK · RECORDING NOTES',
+    '',
     `EPISODE: ${episode.title}`,
     `STATUS: ${episode.status.toUpperCase()}`,
     `DESCRIPTION: ${episode.description || 'N/A'}`,

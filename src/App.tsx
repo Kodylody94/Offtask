@@ -21,6 +21,8 @@ import {
   Plus,
   Trash2,
   Download,
+  Moon,
+  Sun,
   Sparkles,
   Loader2,
   FileText,
@@ -59,11 +61,11 @@ const EPISODE_STATUSES = {
 // --- Components ---
 
 const ProgressBar = ({ progress }: { progress: number }) => (
-  <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+  <div className="w-full bg-ink-100 dark:bg-ink-800 rounded-full h-1.5 overflow-hidden">
     <motion.div 
       initial={{ width: 0 }}
       animate={{ width: `${progress}%` }}
-      className="bg-orange-500 h-full"
+      className="bg-copper-500 h-full"
     />
   </div>
 );
@@ -76,7 +78,7 @@ const ViewContainer = ({ children, active }: { children: React.ReactNode, active
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -10 }}
         transition={{ duration: 0.2 }}
-        className="pb-24 pt-16 px-4 max-w-2xl mx-auto"
+        className="mx-auto max-w-2xl px-4 pb-28 pt-20 sm:px-6"
       >
         {children}
       </motion.div>
@@ -119,6 +121,11 @@ export default function App() {
     window.scrollTo(0, 0);
     if (activeView === 'episodes') episodeHeading.current?.focus({ preventScroll: true });
   }, [activeView, selectedEpisodeId]);
+
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', isDarkMode ? '#1b1612' : '#f7f3eb');
+  }, [isDarkMode]);
 
   useEffect(() => {
     if (activeView !== 'episodes' || !selectedEpisodeId || outlineMethod === 'template' || browserApiKey) return;
@@ -313,21 +320,32 @@ export default function App() {
   return (
     <div className={cn(
       "min-h-screen transition-colors duration-300 font-sans",
-      isDarkMode ? "dark bg-slate-950 text-slate-100" : "bg-[#FDFCFB] text-slate-900"
+      isDarkMode ? "dark bg-ink-950 text-ink-100" : "bg-paper text-ink-900"
     )}>
       {/* Top Bar */}
-      <header className="fixed top-0 left-0 right-0 z-50 h-14 border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-slate-200 dark:border-slate-800 flex items-center justify-between px-4">
-        <div className="flex items-center gap-2">
-          <img src={logoImage} alt="" className="w-8 h-8 rounded-lg" />
-          <h1 className="text-sm font-bold tracking-tight">OFF TASK</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <button 
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-ink-200 bg-card/95 backdrop-blur-md dark:border-ink-800 dark:bg-ink-900/95">
+        <div className="mx-auto flex h-16 max-w-2xl items-center justify-between px-4 sm:px-6">
+          <h1>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedEpisodeId(null);
+                setActiveView('home');
+              }}
+              className="flex items-center gap-2.5 rounded-xl text-[1.05rem] font-extrabold tracking-[0.14em]"
+            >
+              <span className="relative size-10 shrink-0 overflow-hidden rounded-xl border border-ink-200 bg-paper dark:border-ink-700">
+                <img src={logoImage} alt="" className="absolute -left-[43%] -top-[30%] w-[183%] max-w-none" />
+              </span>
+              OFF TASK
+            </button>
+          </h1>
+          <button
             onClick={() => setIsDarkMode(!isDarkMode)}
             aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-            className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+            className="rounded-xl border border-ink-200 p-2.5 text-ink-700 transition-colors hover:bg-ink-100 dark:border-ink-700 dark:text-ink-200 dark:hover:bg-ink-800"
           >
-            {isDarkMode ? <Home size={20} /> : <Settings size={20} />}
+            {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         </div>
       </header>
@@ -340,7 +358,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             role="status"
-            className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white dark:bg-white dark:text-slate-900 px-4 py-2 rounded-xl text-xs font-bold shadow-lg"
+            className="fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-xl bg-ink-900 px-4 py-2 text-xs font-bold text-white shadow-lg dark:bg-card dark:text-ink-900"
           >
             {toastMessage}
           </motion.div>
@@ -352,10 +370,12 @@ export default function App() {
         {/* HOME VIEW */}
         <ViewContainer active={activeView === 'home'}>
           <section className="space-y-6">
-            <div className="relative rounded-2xl overflow-hidden aspect-[16/9] shadow-lg">
-              <img src={heroImage} alt="" className="object-cover w-full h-full" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex flex-col justify-end p-5">
-                <h2 className="text-white text-2xl font-bold leading-tight">Podcast Planner</h2>
+            <div className="relative isolate flex min-h-56 items-end overflow-hidden rounded-2xl bg-ink-950 shadow-sm sm:min-h-80">
+              <img src={heroImage} alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover object-center" />
+              <div className="absolute inset-0 -z-10 bg-linear-to-t from-ink-950 via-ink-950/55 to-transparent" />
+              <div className="m-5 border-l-4 border-copper-400 pl-4 text-white sm:m-7">
+                <h2 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">Podcast Planner</h2>
+                <p className="mt-1 text-sm font-medium text-ink-100 sm:text-base">A sociology and psychology podcast.</p>
               </div>
             </div>
 
@@ -365,31 +385,31 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => openEpisode(nextEpisode.id)}
-                  className="flex w-full items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-orange-500 dark:border-slate-800 dark:bg-slate-900"
+                  className="flex w-full items-center justify-between gap-4 rounded-2xl border border-ink-200 bg-card p-4 text-left hover:border-copper-500 dark:border-ink-800 dark:bg-ink-900"
                 >
                   <span className="min-w-0">
-                    <span className="block text-sm text-slate-500 dark:text-slate-400">{EPISODE_STATUSES[nextEpisode.status]}</span>
+                    <span className="block text-sm text-ink-500 dark:text-ink-400">{EPISODE_STATUSES[nextEpisode.status]}</span>
                     <span className="block break-words font-bold">{nextEpisode.title.trim() || 'Untitled episode'}</span>
                   </span>
-                  <ChevronRight aria-hidden="true" className="shrink-0 text-orange-600 dark:text-orange-400" size={20} />
+                  <ChevronRight aria-hidden="true" className="shrink-0 text-copper-600 dark:text-copper-400" size={20} />
                 </button>
               ) : (
-                <button type="button" onClick={addEpisode} className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-bold text-white">
+                <button type="button" onClick={addEpisode} className="rounded-xl bg-copper-600 px-4 py-2 text-sm font-bold text-white">
                   New episode
                 </button>
               )}
             </section>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Completion</p>
+              <div className="p-4 bg-card dark:bg-ink-900 rounded-2xl border border-ink-200 dark:border-ink-800 shadow-sm">
+                <p className="text-xs text-ink-500 dark:text-ink-400 mb-1">Completion</p>
                 <p className="text-2xl font-bold tabular-nums">{stats.progress}%</p>
                 <div className="mt-2">
                   <ProgressBar progress={stats.progress} />
                 </div>
               </div>
-              <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Tasks Done</p>
+              <div className="p-4 bg-card dark:bg-ink-900 rounded-2xl border border-ink-200 dark:border-ink-800 shadow-sm">
+                <p className="text-xs text-ink-500 dark:text-ink-400 mb-1">Tasks Done</p>
                 <p className="text-2xl font-bold tabular-nums">{stats.completedTasks}/{stats.totalTasks}</p>
               </div>
             </div>
@@ -398,12 +418,12 @@ export default function App() {
               <h3 className="text-lg font-bold">Brand Core</h3>
               <div className="space-y-3">
                 {[
-                  { icon: Brain, label: 'Sociology & Psychology', color: 'text-blue-500' },
-                  { icon: TrendingUp, label: 'Growth Oriented', color: 'text-orange-500' },
-                  { icon: Users, label: 'Community Focused', color: 'text-green-500' }
+                  { icon: Brain, label: 'Sociology & Psychology' },
+                  { icon: TrendingUp, label: 'Growth Oriented' },
+                  { icon: Users, label: 'Community Focused' }
                 ].map((item, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                    <item.icon className={cn("w-5 h-5", item.color)} />
+                  <div key={i} className="flex items-center gap-3 p-3 bg-card dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800">
+                    <item.icon className="size-5 text-copper-700 dark:text-copper-300" />
                     <span className="text-sm font-medium">{item.label}</span>
                   </div>
                 ))}
@@ -417,14 +437,14 @@ export default function App() {
           <div className="space-y-8">
             <div>
               <h2 className="text-2xl font-bold mb-2">Weekly Roadmap</h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Step-by-step startup guide.</p>
+              <p className="text-sm text-ink-500 dark:text-ink-400">Step-by-step startup guide.</p>
             </div>
 
             {plan.map((phase) => (
               <div key={phase.id} className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-lg">{phase.title}</h3>
-                  <span className="text-xs font-medium text-slate-400 tabular-nums">
+                  <span className="text-xs font-medium text-ink-600 tabular-nums dark:text-ink-400">
                     {phase.tasks.filter(t => t.completed).length}/{phase.tasks.length}
                   </span>
                 </div>
@@ -435,8 +455,8 @@ export default function App() {
                       className={cn(
                         "w-full text-left p-4 rounded-2xl border transition-all duration-200 flex items-start gap-3",
                         task.completed 
-                          ? "bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-60" 
-                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm"
+                          ? "bg-ink-50 dark:bg-ink-900/50 border-ink-200 dark:border-ink-800 opacity-60"
+                          : "bg-card dark:bg-ink-900 border-ink-200 dark:border-ink-800 shadow-sm"
                       )}
                     >
                       <button
@@ -446,9 +466,9 @@ export default function App() {
                         className="mt-0.5 shrink-0"
                       >
                         {task.completed ? (
-                          <CheckCircle2 className="w-5 h-5 text-orange-500" />
+                          <CheckCircle2 className="w-5 h-5 text-copper-500" />
                         ) : (
-                          <Circle className="w-5 h-5 text-slate-300" />
+                          <Circle className="w-5 h-5 text-ink-300" />
                         )}
                       </button>
                       <div className="flex-1 min-w-0">
@@ -458,14 +478,14 @@ export default function App() {
                           className="text-left w-full"
                         >
                           <p className={cn("text-sm font-bold", task.completed && "line-through")}>{task.text}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{task.description}</p>
+                          <p className="text-xs text-ink-500 dark:text-ink-400 mt-1 line-clamp-2">{task.description}</p>
                         </button>
                         {task.resourceUrl && (
                           <a 
                             href={task.resourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="mt-3 inline-flex items-center gap-1.5 text-[10px] font-bold text-orange-500 uppercase tracking-wider hover:underline"
+                            className="mt-3 inline-flex items-center gap-1.5 text-[10px] font-bold text-copper-700 dark:text-copper-300 uppercase tracking-wider hover:underline"
                           >
                             <ExternalLink size={12} />
                             {task.resourceName}
@@ -489,21 +509,21 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setSelectedEpisodeId(null)}
-                    className="mb-3 inline-flex items-center gap-1 text-sm font-bold text-orange-700 dark:text-orange-400"
+                    className="mb-3 inline-flex items-center gap-1 text-sm font-bold text-copper-700 dark:text-copper-400"
                   >
                     <ChevronRight size={16} className="rotate-180" />
                     All episodes
                   </button>
                   <h2 ref={episodeHeading} tabIndex={-1} className="text-2xl font-bold">Episode Planner</h2>
                 </div>
-                <div key={episode.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
+                <div key={episode.id} className="bg-card dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-2xl p-5 space-y-4 shadow-sm">
                   <div className="flex items-start justify-between gap-4">
                     <input
                       type="text"
                       aria-label="Episode Title"
                       value={episode.title}
                       onChange={(e) => updateEpisode(episode.id, { title: e.target.value })}
-                      className="w-full min-w-0 border-none bg-transparent p-0 text-lg font-bold placeholder-slate-500 focus:ring-0"
+                      className="w-full min-w-0 border-none bg-transparent p-0 text-lg font-bold placeholder-ink-500 focus:ring-0 dark:placeholder-ink-400"
                       placeholder="Episode Title"
                     />
                     <div className="flex items-center gap-2 shrink-0">
@@ -511,7 +531,7 @@ export default function App() {
                         onClick={() => downloadEpisodeNotes(episode)}
                         aria-label={`Download notes for ${episode.title.trim() || 'Untitled episode'}`}
                         title="Download episode notes"
-                        className="p-2 text-slate-400 hover:text-orange-500 transition-colors"
+                        className="p-2 text-ink-600 dark:text-ink-400 hover:text-copper-500 transition-colors"
                       >
                         <Download size={18} />
                       </button>
@@ -520,7 +540,7 @@ export default function App() {
                         onClick={() => copyToClipboard(formatEpisodeExportNotes(episode), 'Episode notes copied.')}
                         aria-label="Copy episode notes"
                         title="Copy episode notes"
-                        className="p-2 text-slate-500 hover:text-orange-600 dark:text-slate-400"
+                        className="p-2 text-ink-500 hover:text-copper-600 dark:text-ink-400"
                       >
                         <Copy size={18} />
                       </button>
@@ -528,7 +548,7 @@ export default function App() {
                         onClick={() => deleteEpisode(episode.id)}
                         aria-label={`Delete ${episode.title.trim() || 'Untitled episode'}`}
                         title="Delete Episode"
-                        className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                        className="p-2 text-ink-600 dark:text-ink-400 hover:text-red-500 transition-colors"
                       >
                         <Trash2 size={18} />
                       </button>
@@ -543,8 +563,8 @@ export default function App() {
                         className={cn(
                           "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter transition-all",
                           episode.status === status
-                            ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                            ? "bg-ink-900 text-white dark:bg-card dark:text-ink-900"
+                            : "bg-ink-100 text-ink-600 dark:bg-ink-800 dark:text-ink-300"
                         )}
                       >
                         {EPISODE_STATUSES[status]}
@@ -556,11 +576,11 @@ export default function App() {
                     aria-label="Episode Description"
                     value={episode.description}
                     onChange={(e) => updateEpisode(episode.id, { description: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-slate-950/50 rounded-xl p-3 text-sm border-none focus:ring-1 focus:ring-orange-500/20 placeholder-slate-400 min-h-[80px]"
+                    className="w-full bg-ink-50 dark:bg-ink-950/50 rounded-xl p-3 text-sm border-none focus:ring-1 focus:ring-copper-500/20 placeholder-ink-500 dark:placeholder-ink-400 min-h-[80px]"
                     placeholder="Short description or thesis statement..."
                   />
                   <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-blue-500">
+                    <div className="flex items-center gap-2 text-copper-700 dark:text-copper-300">
                       <Brain size={14} />
                       <p className="text-[10px] font-bold uppercase tracking-widest">Sociology Hooks</p>
                     </div>
@@ -569,16 +589,16 @@ export default function App() {
                       aria-label="Sociology Hooks"
                       value={episode.sociologyHooks}
                       onChange={(e) => updateEpisode(episode.id, { sociologyHooks: e.target.value })}
-                      className="w-full bg-transparent border-b border-slate-100 dark:border-slate-800 pb-1 text-sm focus:border-orange-500 transition-colors"
+                      className="w-full bg-transparent border-b border-ink-100 dark:border-ink-800 pb-1 text-sm focus:border-copper-500 transition-colors"
                       placeholder="e.g. Impact of social media on empathy"
                     />
                   </div>
                   <div className="space-y-3">
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Talking Points</p>
+                    <p className="text-[10px] text-ink-600 font-bold uppercase dark:text-ink-400 tracking-widest">Talking Points</p>
                     <div className="space-y-2">
                       {episode.talkingPoints.map((point, i) => (
                         <div key={i} className="flex items-center gap-2">
-                          <div className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />
+                          <div className="w-1.5 h-1.5 rounded-full bg-copper-500 shrink-0" />
                           <input
                             type="text"
                             aria-label={`Talking point ${i + 1}`}
@@ -597,7 +617,7 @@ export default function App() {
                               updateEpisode(episode.id, { talkingPoints: newPoints });
                             }}
                             aria-label={`Remove talking point ${i + 1}`}
-                            className="text-slate-300 hover:text-red-500 p-1"
+                            className="text-ink-300 hover:text-red-500 p-1"
                           >
                             <Trash2 size={12} />
                           </button>
@@ -605,14 +625,14 @@ export default function App() {
                       ))}
                       <button
                         onClick={() => updateEpisode(episode.id, { talkingPoints: [...episode.talkingPoints, ''] })}
-                        className="text-xs text-orange-500 font-bold flex items-center gap-1 mt-1"
+                        className="text-xs text-copper-700 dark:text-copper-300 font-bold flex items-center gap-1 mt-1"
                       >
                         <Plus size={14} /> ADD POINT
                       </button>
                     </div>
                   </div>
                   {/* Script Outline Generator */}
-                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                  <div className="pt-2 border-t border-ink-100 dark:border-ink-800 space-y-3">
                     <div className="space-y-2">
                       <label htmlFor="outline-method" className="block text-sm font-bold">Outline provider</label>
                       <select
@@ -620,9 +640,9 @@ export default function App() {
                         value={outlineMethod}
                         onChange={event => setOutlineMethod(event.target.value)}
                         disabled={generatingEpisodeId !== null}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                        className="rounded-xl border border-ink-200 bg-card px-3 py-2 text-sm dark:border-ink-700 dark:bg-ink-900"
                       >
-                        <option value="template">Built-in template</option>
+                        <option value="template">Off Task template</option>
                         {Object.entries(OUTLINE_PROVIDERS).map(([id, provider]) => (
                           <option key={id} value={id}>{provider.label}</option>
                         ))}
@@ -633,7 +653,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => updateBrowserKey(outlineMethod, '')}
-                            className="font-bold text-orange-700 dark:text-orange-400"
+                            className="font-bold text-copper-700 dark:text-copper-400"
                           >
                             Remove key
                           </button>
@@ -667,21 +687,21 @@ export default function App() {
                               spellCheck={false}
                               aria-describedby="outline-api-key-help"
                               required
-                              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                              className="min-w-0 flex-1 rounded-xl border border-ink-200 bg-card px-3 py-2 text-sm dark:border-ink-700 dark:bg-ink-900"
                             />
-                            <button type="submit" className="rounded-xl bg-orange-600 px-3 py-2 text-sm font-bold text-white">
+                            <button type="submit" className="rounded-xl bg-copper-600 px-3 py-2 text-sm font-bold text-white">
                               Use key
                             </button>
                           </div>
-                          <p id="outline-api-key-help" className="text-xs text-slate-600 dark:text-slate-300">
+                          <p id="outline-api-key-help" className="text-xs text-ink-600 dark:text-ink-300">
                             Saved in this browser until you remove it. Use a device you trust.
                           </p>
                         </form>
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
-                        <FileText size={14} className="text-orange-500" />
+                      <div className="flex items-center gap-1.5 text-ink-700 dark:text-ink-200">
+                        <FileText size={14} className="text-copper-500" />
                         <span className="text-xs font-bold">Script Outline</span>
                       </div>
                       <button
@@ -691,8 +711,8 @@ export default function App() {
                         className={cn(
                           "px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 disabled:opacity-60",
                           isGenerating
-                            ? "bg-orange-500/70 text-white cursor-wait"
-                            : "bg-orange-500 hover:bg-orange-600 text-white shadow-sm active:scale-[0.98]"
+                            ? "bg-copper-600 text-white cursor-wait"
+                            : "bg-copper-600 hover:bg-copper-700 text-white shadow-sm active:scale-[0.98]"
                         )}
                       >
                         {isGenerating ? (
@@ -709,7 +729,12 @@ export default function App() {
                       </button>
                     </div>
                     {outlineError && (
-                      <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                      <div className={cn(
+                        "space-y-2 rounded-xl border p-3 text-sm",
+                        outlineError.usageLimited
+                          ? "border-copper-400/50 bg-copper-50 text-copper-800 dark:border-copper-400/25 dark:bg-ink-800 dark:text-copper-300"
+                          : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                      )}>
                         <div role="alert" className="flex items-start gap-2">
                           <AlertCircle size={15} className="mt-0.5 shrink-0" />
                           <span>{outlineError.message}</span>
@@ -717,7 +742,7 @@ export default function App() {
                         {outlineError.usageLimited && (
                           <button
                             type="button"
-                            className="rounded-lg border border-red-300 px-3 py-1.5 font-bold dark:border-red-800"
+                            className="rounded-lg bg-copper-600 px-3 py-1.5 font-bold text-white hover:bg-copper-700"
                             onClick={() => {
                               setOutlineMethod('template');
                               if (hasOutline) clearOutlineError(episode.id);
@@ -736,14 +761,14 @@ export default function App() {
                         placeholder="Write your own outline or build one from your talking points."
                         onChange={(e) => updateEpisode(episode.id, { scriptOutline: e.target.value })}
                         rows={8}
-                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 text-xs leading-relaxed font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-orange-500"
+                        className="w-full bg-ink-50 dark:bg-ink-950/70 border border-ink-200 dark:border-ink-800 rounded-xl p-3.5 text-xs leading-relaxed font-mono text-ink-800 dark:text-ink-200 focus:outline-none focus:border-copper-500"
                       />
                       {hasOutline && (
                         <div className="flex justify-end">
                           <button
                             type="button"
                             onClick={() => copyToClipboard(outline, 'Script outline copied!')}
-                            className="text-xs font-bold text-orange-500 hover:text-orange-600 flex items-center gap-1.5"
+                            className="text-xs font-bold text-copper-700 hover:text-copper-800 dark:text-copper-300 flex items-center gap-1.5"
                           >
                             <Copy size={12} />
                             Copy Script Outline
@@ -761,7 +786,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={addEpisode}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-sm font-bold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-copper-600 px-3 py-2 text-sm font-bold text-white"
                   >
                     <Plus size={16} />
                     New episode
@@ -777,7 +802,7 @@ export default function App() {
                           value={episodeSearch}
                           onChange={event => setEpisodeSearch(event.target.value)}
                           placeholder="Title or description"
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-normal dark:border-slate-700 dark:bg-slate-900"
+                          className="w-full rounded-xl border border-ink-200 bg-card px-3 py-2 font-normal dark:border-ink-700 dark:bg-ink-900"
                         />
                       </label>
                       <label className="space-y-1.5 text-sm font-bold">
@@ -785,7 +810,7 @@ export default function App() {
                         <select
                           value={episodeStatus}
                           onChange={event => setEpisodeStatus(event.target.value as typeof episodeStatus)}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-normal dark:border-slate-700 dark:bg-slate-900"
+                          className="w-full rounded-xl border border-ink-200 bg-card px-3 py-2 font-normal dark:border-ink-700 dark:bg-ink-900"
                         >
                           <option value="all">All statuses</option>
                           {Object.entries(EPISODE_STATUSES).map(([value, label]) => (
@@ -801,27 +826,27 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => openEpisode(item.id)}
-                              className="flex w-full items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-orange-500 dark:border-slate-800 dark:bg-slate-900"
+                              className="flex w-full items-center justify-between gap-4 rounded-2xl border border-ink-200 bg-card p-4 text-left hover:border-copper-500 dark:border-ink-800 dark:bg-ink-900"
                             >
                               <span className="min-w-0">
                                 <span className="block break-words font-bold">{item.title.trim() || 'Untitled episode'}</span>
-                                <span className="block text-sm text-slate-600 dark:text-slate-400">{EPISODE_STATUSES[item.status]}</span>
+                                <span className="block text-sm text-ink-600 dark:text-ink-400">{EPISODE_STATUSES[item.status]}</span>
                               </span>
-                              <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-orange-600 dark:text-orange-400" />
+                              <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-copper-600 dark:text-copper-400" />
                             </button>
                           </li>
                         ))}
                       </ul>
                     ) : (
                       <div className="space-y-2">
-                        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">No episodes found.</p>
+                        <p role="status" className="text-sm text-ink-600 dark:text-ink-400">No episodes found.</p>
                         <button
                           type="button"
                           onClick={() => {
                             setEpisodeSearch('');
                             setEpisodeStatus('all');
                           }}
-                          className="text-sm font-bold text-orange-700 dark:text-orange-400"
+                          className="text-sm font-bold text-copper-700 dark:text-copper-400"
                         >
                           Clear filters
                         </button>
@@ -829,7 +854,7 @@ export default function App() {
                     )}
                   </>
                 ) : (
-                  <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
+                  <p className="rounded-2xl border border-dashed border-ink-300 p-6 text-sm text-ink-600 dark:border-ink-700 dark:text-ink-400">
                     No episodes yet. Select New episode to start planning.
                   </p>
                 )}
@@ -843,19 +868,19 @@ export default function App() {
           <div className="space-y-6">
             <div>
               <h2 className="text-2xl font-bold mb-2">Growth Lab</h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Leverage free tools for rapid expansion.</p>
+              <p className="text-sm text-ink-500 dark:text-ink-400">Leverage free tools for rapid expansion.</p>
             </div>
 
-            <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div className="rounded-2xl overflow-hidden border border-ink-200 dark:border-ink-800 shadow-sm">
               <img src={growthImage} alt="" className="w-full h-32 object-cover" loading="lazy" />
-              <div className="p-4 bg-white dark:bg-slate-900">
+              <div className="p-4 bg-card dark:bg-ink-900">
                 <h4 className="font-bold text-sm mb-1">The "Shorts-First" Strategy</h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                <p className="text-xs text-ink-500 dark:text-ink-400 mb-4">
                   Podcast discovery is dead. Short-form video discovery is booming. Record your show, but launch your clips first.
                 </p>
                 <button 
                   onClick={() => copyToClipboard("OFF TASK: New sociology deep dive. Check the link in bio for the full episode! #psychology #sociology #offtask")}
-                  className="w-full py-2 bg-orange-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2"
+                  className="w-full py-2 bg-copper-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2"
                 >
                   <Copy size={14} />
                   COPY SOCIAL DRAFT
@@ -872,14 +897,14 @@ export default function App() {
                     href={resource.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex items-center justify-between hover:border-orange-500/50 transition-colors"
+                    className="p-4 bg-card dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-2xl flex items-center justify-between hover:border-copper-500/50 transition-colors"
                   >
                     <div>
-                      <p className="text-[10px] text-orange-500 font-bold uppercase tracking-widest">{resource.category}</p>
+                      <p className="text-[10px] text-copper-700 dark:text-copper-300 font-bold uppercase tracking-widest">{resource.category}</p>
                       <p className="text-sm font-bold mt-1">{resource.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{resource.description}</p>
+                      <p className="text-xs text-ink-500 dark:text-ink-400 mt-1">{resource.description}</p>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-slate-300" />
+                    <ChevronRight className="w-5 h-5 text-ink-300" />
                   </a>
                 ))}
               </div>
@@ -893,31 +918,34 @@ export default function App() {
             <h2 className="text-2xl font-bold mb-2">System</h2>
             
             <div className="space-y-3">
-              <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex items-center justify-between">
+              <div className="p-4 bg-card dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-2xl flex items-center justify-between">
                 <div>
                   <p className="text-sm font-bold">Dark Mode</p>
-                  <p className="text-xs text-slate-500">Easier on the eyes at night.</p>
+                  <p className="text-xs text-ink-500 dark:text-ink-400">Easier on the eyes at night.</p>
                 </div>
                 <button 
                   onClick={() => setIsDarkMode(!isDarkMode)}
+                  role="switch"
+                  aria-label="Dark mode"
+                  aria-checked={isDarkMode}
                   className={cn(
                     "w-12 h-6 rounded-full p-1 transition-colors duration-200",
-                    isDarkMode ? "bg-orange-500" : "bg-slate-200"
+                    isDarkMode ? "bg-copper-500" : "bg-ink-200"
                   )}
                 >
                   <div className={cn(
-                    "w-4 h-4 bg-white rounded-full transition-transform duration-200",
+                    "w-4 h-4 bg-card rounded-full transition-transform duration-200",
                     isDarkMode ? "translate-x-6" : "translate-x-0"
                   )} />
                 </button>
               </div>
 
-              <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex items-center justify-between">
+              <div className="p-4 bg-card dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-2xl flex items-center justify-between">
                 <div>
                   <p className="text-sm font-bold">Offline Persistence</p>
-                  <p className="text-xs text-slate-500">All data saved locally.</p>
+                  <p className="text-xs text-ink-500 dark:text-ink-400">All data saved locally.</p>
                 </div>
-                <Database className="w-5 h-5 text-slate-300" />
+                <Database className="w-5 h-5 text-ink-300" />
               </div>
 
               <button 
@@ -933,43 +961,42 @@ export default function App() {
             </div>
 
             <div className="pt-6 text-center">
-              <p className="text-xs text-slate-400">Off Task Podcast Manager v1.1.0</p>
+              <p className="text-xs text-ink-600 dark:text-ink-400">Off Task Podcast Planner</p>
             </div>
           </div>
         </ViewContainer>
       </main>
 
       {/* Bottom Navigation */}
-      <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 h-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe px-4 flex items-center justify-around">
-        {([
-          { id: 'home', icon: Home, label: 'Home' },
-          { id: 'roadmap', icon: Map, label: 'Roadmap' },
-          { id: 'episodes', icon: Mic2, label: 'Episodes' },
-          { id: 'growth', icon: TrendingUp, label: 'Growth' },
-          { id: 'settings', icon: Settings, label: 'System' },
-        ] as const).map((item) => (
-          <button
-            key={item.id}
-            aria-current={activeView === item.id ? 'page' : undefined}
-            onClick={() => {
-              setSelectedEpisodeId(null);
-              setActiveView(item.id);
-            }}
-            className={cn(
-              "flex flex-col items-center justify-center gap-1 w-16 h-16 transition-colors",
-              activeView === item.id ? "text-orange-500" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-            )}
-          >
-            <item.icon size={22} className={cn(activeView === item.id && "fill-orange-500/10")} />
-            <span className="text-[10px] font-bold uppercase tracking-widest">{item.label}</span>
-            {activeView === item.id && (
-              <motion.div 
-                layoutId="nav-active"
-                className="w-1 h-1 rounded-full bg-orange-500 absolute -top-1"
-              />
-            )}
-          </button>
-        ))}
+      <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 border-t border-ink-200 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-ink-800 dark:bg-ink-900/95">
+        <div className="mx-auto flex max-w-2xl gap-1 px-3 py-2 sm:px-6">
+          {([
+            { id: 'home', icon: Home, label: 'Home' },
+            { id: 'roadmap', icon: Map, label: 'Roadmap' },
+            { id: 'episodes', icon: Mic2, label: 'Episodes' },
+            { id: 'growth', icon: TrendingUp, label: 'Growth' },
+            { id: 'settings', icon: Settings, label: 'System' },
+          ] as const).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={activeView === item.id ? 'page' : undefined}
+              onClick={() => {
+                setSelectedEpisodeId(null);
+                setActiveView(item.id);
+              }}
+              className={cn(
+                "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 transition-colors",
+                activeView === item.id
+                  ? "bg-copper-50 text-copper-700 dark:bg-ink-800 dark:text-copper-300"
+                  : "text-ink-600 hover:bg-ink-50 dark:text-ink-300 dark:hover:bg-ink-800"
+              )}
+            >
+              <item.icon size={20} />
+              <span className="text-[10px] font-bold uppercase tracking-wide">{item.label}</span>
+            </button>
+          ))}
+        </div>
       </nav>
     </div>
   );

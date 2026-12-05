@@ -1,3 +1,48 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-paper: #f7f3eb;
+  --color-card: #fffcf7;
+  --color-ink-50: #f4efe5;
+  --color-ink-100: #eee7da;
+  --color-ink-200: #e3d9ca;
+  --color-ink-300: #c9bcaa;
+  --color-ink-400: #a99a89;
+  --color-ink-500: #75685a;
+  --color-ink-600: #625448;
+  --color-ink-700: #504439;
+  --color-ink-800: #392f28;
+  --color-ink-900: #29211b;
+  --color-ink-950: #1b1612;
+  --color-copper-50: #f9e9dd;
+  --color-copper-300: #f1aa87;
+  --color-copper-400: #e38560;
+  --color-copper-500: #c7653b;
+  --color-copper-600: #ad4e2d;
+  --color-copper-700: #8b3a21;
+  --color-copper-800: #71301b;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-paper);
+  }
+
+  body:has(.dark) {
+    background-color: var(--color-ink-950);
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--color-copper-600);
+    outline-offset: 3px;
+  }
+
+  .dark :where(button, a, input, select, textarea):focus-visible {
+    outline-color: var(--color-copper-300);
+  }
+}
