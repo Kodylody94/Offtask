@@ -50,6 +50,32 @@ function openAIText(result: OpenAIContent) {
     .trim();
 }
 
+async function getUsageLimitMessage(provider: OutlineProvider, response: Response) {
+  const error = (await response.json().catch(() => null))?.error;
+  if (provider === 'openai') {
+    if (error?.code === 'insufficient_quota' || error?.type === 'insufficient_quota') {
+      return 'This OpenAI API project has no available quota. Check its API usage and billing limits.';
+    }
+    if (error?.code === 'rate_limit_exceeded') {
+      return 'OpenAI is limiting how quickly this project can send requests. Wait a bit before retrying.';
+    }
+    return 'OpenAI reached an API usage limit. Check your API project’s limits and usage.';
+  }
+
+  const details = error?.details;
+  const noModelQuota = Array.isArray(details) && details.some(detail =>
+    detail?.['@type'] === 'type.googleapis.com/google.rpc.QuotaFailure'
+    && Array.isArray(detail.violations)
+    && detail.violations.some((violation: { quotaValue?: unknown } | null) =>
+      violation?.quotaValue === '0' || violation?.quotaValue === 0,
+    ),
+  );
+  if (noModelQuota) {
+    return 'This Gemini API project has zero quota for this request. Check the model’s limits in Google AI Studio.';
+  }
+  return 'Gemini reached an API usage limit. Check your project’s quota and reset time in Google AI Studio.';
+}
+
 async function checkProviderResponse(provider: OutlineProvider, response: Response) {
   if (response.ok) return;
 
@@ -66,7 +92,7 @@ async function checkProviderResponse(provider: OutlineProvider, response: Respon
     }
   }
   if (status === 429) {
-    throw new OutlineRequestError(`${label} reached a rate limit or quota. Check your API project's usage limits.`, 429);
+    throw new OutlineRequestError(await getUsageLimitMessage(provider, response), 429);
   }
   if (status === 404) {
     throw new OutlineRequestError(`The configured ${label} model is unavailable to this API project.`, 502);

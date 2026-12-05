@@ -43,7 +43,7 @@ import {
   validateEpisodeForOutline,
   formatEpisodeExportNotes,
 } from './utils/episodeUtils';
-import { requestScriptOutline } from './utils/outlineApi';
+import { OutlineRequestError, requestScriptOutline } from './utils/outlineApi';
 
 // --- Utilities ---
 function cn(...inputs: ClassValue[]) {
@@ -98,7 +98,7 @@ export default function App() {
   const [outlineApiKeys, saveOutlineApiKey] = useOutlineApiKeys();
   const [providerAvailability, setProviderAvailability] = useState<Record<OutlineProvider, boolean> | null>(null);
   const [generatingEpisodeId, setGeneratingEpisodeId] = useState<string | null>(null);
-  const [outlineErrors, setOutlineErrors] = useState<Record<string, string>>({});
+  const [outlineErrors, setOutlineErrors] = useState<Record<string, { message: string; usageLimited?: boolean }>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const episodeHeading = useRef<HTMLHeadingElement>(null);
@@ -142,7 +142,7 @@ export default function App() {
   const selectedProviderMissingKey = outlineMethod !== 'template'
     && !browserApiKey && providerAvailability?.[outlineMethod] !== true;
   const isGenerating = generatingEpisodeId === episode?.id;
-  const errorMsg = episode && outlineErrors[episode.id];
+  const outlineError = episode && outlineErrors[episode.id];
   const outline = episode?.scriptOutline ?? '';
   const hasOutline = Boolean(outline.trim());
   const outlineAction = outlineMethod === 'template' ? 'Build outline' : 'Generate outline';
@@ -223,15 +223,18 @@ export default function App() {
     showToast('Episode outline deleted');
   };
 
+  const clearOutlineError = (id: string) => {
+    setOutlineErrors(prev => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
   const updateEpisode = (id: string, updates: Partial<Episode>) => {
     setEpisodes(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
-    if (outlineErrors[id]) {
-      setOutlineErrors(prev => {
-        const next = { ...prev };
-        delete next[id];
-        return next;
-      });
-    }
+    clearOutlineError(id);
   };
 
   const downloadEpisodeNotes = (episode: Episode) => {
@@ -247,40 +250,37 @@ export default function App() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const generateScriptOutline = async (episode: Episode) => {
+  const generateScriptOutline = async (episode: Episode, method: 'template' | OutlineProvider = outlineMethod) => {
     const validation = validateEpisodeForOutline(episode);
 
     if (!validation.valid) {
       setOutlineErrors(prev => ({
         ...prev,
-        [episode.id]: validation.error || 'Invalid episode details.',
+        [episode.id]: { message: validation.error || 'Invalid episode details.' },
       }));
       return;
     }
 
-    if (outlineMethod === 'template') {
+    if (method === 'template') {
       updateEpisode(episode.id, { scriptOutline: buildStarterOutline(episode) });
       showToast('Starter outline added.');
       return;
     }
 
     setGeneratingEpisodeId(episode.id);
-    setOutlineErrors(prev => {
-      const next = { ...prev };
-      delete next[episode.id];
-      return next;
-    });
+    clearOutlineError(episode.id);
 
     try {
       let scriptOutline: string;
-      if (browserApiKey) {
-        scriptOutline = await requestScriptOutline(outlineMethod, browserApiKey, buildScriptOutlinePrompt(episode));
+      const apiKey = outlineApiKeys[method];
+      if (apiKey) {
+        scriptOutline = await requestScriptOutline(method, apiKey, buildScriptOutlinePrompt(episode));
       } else {
         const response = await fetch('/api/episodes/generate-outline', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            provider: outlineMethod,
+            provider: method,
             title: episode.title,
             description: episode.description,
             sociologyHooks: episode.sociologyHooks,
@@ -289,13 +289,13 @@ export default function App() {
         });
         const data = await response.json();
         if (!response.ok || typeof data.scriptOutline !== 'string') {
-          throw new Error(data.error || 'Failed to generate script outline.');
+          throw new OutlineRequestError(data.error || 'Failed to generate script outline.', response.status);
         }
         scriptOutline = data.scriptOutline;
       }
 
       updateEpisode(episode.id, { scriptOutline });
-      showToast(`Script outline generated with ${OUTLINE_PROVIDERS[outlineMethod].label}.`);
+      showToast(`Script outline generated with ${OUTLINE_PROVIDERS[method].label}.`);
     } catch (error: unknown) {
       const message =
         error instanceof Error
@@ -303,7 +303,7 @@ export default function App() {
           : 'Unable to reach the script outline service.';
       setOutlineErrors(prev => ({
         ...prev,
-        [episode.id]: message,
+        [episode.id]: { message, usageLimited: error instanceof OutlineRequestError && error.status === 429 },
       }));
     } finally {
       setGeneratingEpisodeId(null);
@@ -708,10 +708,25 @@ export default function App() {
                         )}
                       </button>
                     </div>
-                    {errorMsg && (
-                      <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 flex items-start gap-2 text-xs text-red-600 dark:text-red-300">
-                        <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                        <span>{errorMsg}</span>
+                    {outlineError && (
+                      <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                        <div role="alert" className="flex items-start gap-2">
+                          <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                          <span>{outlineError.message}</span>
+                        </div>
+                        {outlineError.usageLimited && (
+                          <button
+                            type="button"
+                            className="rounded-lg border border-red-300 px-3 py-1.5 font-bold dark:border-red-800"
+                            onClick={() => {
+                              setOutlineMethod('template');
+                              if (hasOutline) clearOutlineError(episode.id);
+                              else void generateScriptOutline(episode, 'template');
+                            }}
+                          >
+                            {hasOutline ? 'Switch to free template' : 'Build free outline'}
+                          </button>
+                        )}
                       </div>
                     )}
                     <div className="space-y-2">
