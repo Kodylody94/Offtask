@@ -51,8 +51,8 @@ class PlannerRepository(context: Context) {
         } ?: PlanData.INITIAL_EPISODES
 
         PersistedPlannerData(
-            plan = plan,
-            episodes = episodes,
+            plan = PlanData.updateStarterRoadmap(plan),
+            episodes = PlanData.updateStarterEpisodes(episodes),
             isDarkMode = prefs[Keys.DARK_MODE] ?: false,
             outlineMethod = OutlineMethod.fromId(prefs[Keys.OUTLINE_METHOD]),
             geminiApiKey = prefs[Keys.GEMINI_API_KEY].orEmpty(),
