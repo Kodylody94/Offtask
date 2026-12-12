@@ -47,6 +47,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,9 +110,17 @@ fun OffTaskApp(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
+    val studioState = rememberSaveableStateHolder()
+    var studioBusy by remember { mutableStateOf(false) }
+    val selectTab: (AppTab) -> Unit = { tab ->
+        if (uiState.activeTab == AppTab.STUDIO && studioBusy && tab != AppTab.STUDIO) {
+            viewModel.showToast("Finish or cancel the Studio export before leaving.")
+        } else viewModel.selectTab(tab)
+    }
+
     // Return to Home tab on Back from secondary top-level tabs
     BackHandler(enabled = uiState.activeTab != AppTab.HOME && uiState.selectedEpisodeId == null) {
-        viewModel.selectTab(AppTab.HOME)
+        selectTab(AppTab.HOME)
     }
 
     val copyToClipboard: (String, String) -> Unit = { text, label ->
@@ -152,7 +165,7 @@ fun OffTaskApp(
             topBar = {
                 OffTaskTopBar(
                     isDarkMode = uiState.isDarkMode,
-                    onBrandClick = { viewModel.selectTab(AppTab.HOME) },
+                    onBrandClick = { selectTab(AppTab.HOME) },
                     onToggleTheme = { viewModel.toggleDarkMode() },
                 )
             },
@@ -160,7 +173,7 @@ fun OffTaskApp(
                 if (!useNavigationRail) {
                     OffTaskBottomBar(
                         activeTab = uiState.activeTab,
-                        onSelectTab = viewModel::selectTab,
+                        onSelectTab = selectTab,
                     )
                 }
             },
@@ -180,7 +193,7 @@ fun OffTaskApp(
                                 val selected = uiState.activeTab == item.tab
                                 NavigationRailItem(
                                     selected = selected,
-                                    onClick = { viewModel.selectTab(item.tab) },
+                                    onClick = { selectTab(item.tab) },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -250,7 +263,9 @@ fun OffTaskApp(
                                     onCopyText = copyToClipboard,
                                     onShareNotes = shareEpisodeNotes,
                                 )
-                                AppTab.STUDIO -> StudioScreen(episodes = uiState.episodes)
+                                AppTab.STUDIO -> studioState.SaveableStateProvider("studio") {
+                                    StudioScreen(episodes = uiState.episodes, onBusyChanged = { studioBusy = it })
+                                }
                                 AppTab.GROWTH -> GrowthScreen(
                                     onCopySocialDraft = {
                                         copyToClipboard(PlanData.SOCIAL_DRAFT, "Copied to clipboard!")
