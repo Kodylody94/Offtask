@@ -26,6 +26,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
@@ -68,12 +69,14 @@ private fun clipItem(uri: Uri, start: Long, end: Long): MediaItem =
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun StudioScreen(episodes: List<Episode>) {
+fun StudioScreen(episodes: List<Episode>, onBusyChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val palette = OffTaskTheme.palette
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var sourceUri by rememberSaveable { mutableStateOf("") }
+    var sourceRevision by rememberSaveable { mutableIntStateOf(0) }
+    var rangesText by rememberSaveable { mutableStateOf("") }
     var startText by rememberSaveable { mutableStateOf("0") }
     var endText by rememberSaveable { mutableStateOf("") }
     var title by rememberSaveable { mutableStateOf("OFF TASK episode") }
@@ -82,7 +85,7 @@ fun StudioScreen(episodes: List<Episode>) {
     var loading by remember { mutableStateOf(false) }
     var audioOnly by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf("Choose a recording to begin.") }
-    var preview by remember { mutableStateOf<MediaItem?>(null) }
+    var preview by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var transformer by remember { mutableStateOf<Transformer?>(null) }
     var workingFile by remember { mutableStateOf<File?>(null) }
     var resultFile by remember { mutableStateOf<File?>(null) }
@@ -90,9 +93,11 @@ fun StudioScreen(episodes: List<Episode>) {
     var saving by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(true) }
     val busy = transformer != null || saving
+    LaunchedEffect(busy) { onBusyChanged(busy) }
     val player = remember { ExoPlayer.Builder(context).build() }
 
     DisposableEffect(player, lifecycle) {
+        active = true
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) player.pause()
         }
@@ -104,13 +109,14 @@ fun StudioScreen(episodes: List<Episode>) {
             transformer?.cancel()
             workingFile?.delete()
             resultFile?.delete()
+            onBusyChanged(false)
         }
     }
     LaunchedEffect(preview) {
         player.stop()
         player.clearMediaItems()
-        preview?.let {
-            player.setMediaItem(it)
+        if (preview.isNotEmpty()) {
+            player.setMediaItems(preview)
             player.prepare()
         }
     }
@@ -122,15 +128,17 @@ fun StudioScreen(episodes: List<Episode>) {
             }
             resultFile?.delete()
             resultFile = null
-            preview = null
+            preview = emptyList()
             source = null
             startText = "0"
             endText = ""
+            rangesText = ""
             sourceUri = uri.toString()
+            sourceRevision++
         }
     }
 
-    LaunchedEffect(sourceUri) {
+    LaunchedEffect(sourceUri, sourceRevision) {
         if (sourceUri.isBlank()) return@LaunchedEffect
         loading = true
         source = null
@@ -157,7 +165,7 @@ fun StudioScreen(episodes: List<Episode>) {
             if (endText.isBlank()) endText = formatSeconds(info.durationMs)
             if (!info.hasVideo) audioOnly = true
             if (!info.hasAudio) audioOnly = false
-            preview = MediaItem.fromUri(uri)
+            preview = listOf(MediaItem.fromUri(uri))
             message = "Recording ready. Originals are not modified."
         } catch (e: CancellationException) {
             throw e
@@ -174,6 +182,19 @@ fun StudioScreen(episodes: List<Episode>) {
         start != null && end != null && start < end && end <= info.durationMs &&
             (if (audioOnly) info.hasAudio else info.hasVideo)
     } == true
+    val ranges = rangesText.split(";").mapNotNull { entry ->
+        val parts = entry.split(":")
+        val a = parts.getOrNull(0)?.toLongOrNull()
+        val b = parts.getOrNull(1)?.toLongOrNull()
+        if (a != null && b != null) a to b else null
+    }.sortedBy { it.first }
+    val selectedRanges = if (ranges.isNotEmpty()) ranges else if (valid) listOf(start!! to end!!) else emptyList()
+    val canRender = source?.let { info ->
+        selectedRanges.isNotEmpty() && selectedRanges.all { (a,b) -> a >= 0 && a < b && b <= info.durationMs } &&
+            selectedRanges.zipWithNext().all { (a,b) -> a.second <= b.first } &&
+            (if (audioOnly) info.hasAudio else info.hasVideo)
+    } == true
+    val canAdd = valid && ranges.none { (a,b) -> start!! < b && end!! > a }
 
     LaunchedEffect(transformer) {
         val current = transformer ?: return@LaunchedEffect
@@ -207,17 +228,22 @@ fun StudioScreen(episodes: List<Episode>) {
     val saveAudio = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4"), ::saveCopy)
 
     fun export() {
-        if (!valid || busy) return
+        if (!canRender || busy) return
         player.pause()
-        val out = File(context.cacheDir, "offtask-studio-" + UUID.randomUUID() + if (audioOnly) ".m4a" else ".mp4")
+        val out = File(context.cacheDir, "offtask-studio-" + UUID.randomUUID() + (if (audioOnly) ".m4a" else ".mp4"))
+        player.stop()
+        player.clearMediaItems()
+        preview = selectedRanges.map { (a,b) -> clipItem(Uri.parse(sourceUri), a,b) }
         resultFile?.delete()
         resultFile = null
         workingFile = out
         progress = 0
         message = "Rendering locally. Keep Studio open until finished."
         try {
-            val edited = EditedMediaItem.Builder(clipItem(Uri.parse(sourceUri), start!!, end!!))
-                .setRemoveVideo(audioOnly).build()
+            val edited = selectedRanges.map { (a,b) ->
+                EditedMediaItem.Builder(clipItem(Uri.parse(sourceUri), a, b))
+                    .setRemoveVideo(audioOnly).build()
+            }
             val builder = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC)
             if (!audioOnly) builder.setVideoMimeType(MimeTypes.VIDEO_H264)
             val engine = builder.addListener(object : Transformer.Listener {
@@ -243,7 +269,8 @@ fun StudioScreen(episodes: List<Episode>) {
                 }
             }).build()
             transformer = engine
-            engine.start(edited, out.absolutePath)
+            if (edited.size == 1) engine.start(edited.first(), out.absolutePath)
+            else engine.start(Composition.Builder(EditedMediaItemSequence.Builder(edited).build()).build(), out.absolutePath)
         } catch (e: Exception) {
             transformer?.cancel()
             transformer = null
@@ -307,14 +334,35 @@ fun StudioScreen(episodes: List<Episode>) {
                     if (!valid) Text("Enter a valid range within the recording.", color = palette.errorText)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
-                            preview = clipItem(Uri.parse(sourceUri), start!!, end!!)
+                            preview = listOf(clipItem(Uri.parse(sourceUri), start!!, end!!))
                         }, enabled = valid && !busy) { Text("Preview trim") }
                         TextButton(onClick = {
                             startText = "0"; endText = formatSeconds(source!!.durationMs)
-                            preview = MediaItem.fromUri(Uri.parse(sourceUri))
+                            preview = listOf(MediaItem.fromUri(Uri.parse(sourceUri)))
                         }, enabled = !busy) { Text("Reset") }
                     }
                     if (valid) Text("Selected duration: " + formatSeconds(end!! - start!!) + " seconds")
+                    HorizontalDivider()
+                    Text("Keep sections", style = MaterialTheme.typography.titleMedium)
+                    Text("Add the portions you want to keep. Gaps between sections are removed. With no saved sections, the current trim is used.")
+                    OutlinedButton(onClick = {
+                        rangesText = (ranges + (start!! to end!!)).sortedBy { it.first }
+                            .joinToString(";") { (a,b) -> "$a:$b" }
+                    }, enabled = canAdd && !busy) { Text("Add keep section") }
+                    ranges.forEachIndexed { index, (a,b) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(formatSeconds(a) + " – " + formatSeconds(b) + " sec")
+                            TextButton(onClick = {
+                                rangesText = ranges.filterIndexed { i,_ -> i != index }.joinToString(";") { (x,y) -> "$x:$y" }
+                            }, enabled = !busy) { Text("Remove") }
+                        }
+                    }
+                    if (ranges.isNotEmpty()) {
+                        Text("Edited length: " + formatSeconds(ranges.sumOf { it.second - it.first }) + " seconds")
+                        OutlinedButton(onClick = {
+                            preview = ranges.map { (a,b) -> clipItem(Uri.parse(sourceUri), a,b) }
+                        }, enabled = canRender && !busy) { Text("Preview all sections") }
+                    }
                 }
             }
             Card {
@@ -326,7 +374,7 @@ fun StudioScreen(episodes: List<Episode>) {
                         FilterChip(selected = audioOnly, onClick = { audioOnly = true },
                             label = { Text("M4A audio") }, enabled = !busy && source?.hasAudio == true)
                     }
-                    Button(onClick = ::export, enabled = valid && !busy) { Text("Render selection") }
+                    Button(onClick = ::export, enabled = canRender && !busy) { Text("Render selection") }
                     if (transformer != null) {
                         if (progress > 0) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
                         else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -337,6 +385,7 @@ fun StudioScreen(episodes: List<Episode>) {
                     }
                     resultFile?.let { file ->
                         Text("Rendered: " + String.format(Locale.US, "%.1f MB", file.length() / 1048576.0))
+                        OutlinedButton(onClick = { preview = listOf(MediaItem.fromUri(Uri.fromFile(file))) }, enabled = !busy) { Text("Review rendered file in player") }
                         Button(onClick = {
                             if (file.extension == "m4a") saveAudio.launch(safeName(title) + ".m4a")
                             else saveVideo.launch(safeName(title) + ".mp4")
@@ -353,6 +402,6 @@ fun StudioScreen(episodes: List<Episode>) {
         val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
         OutlinedButton(onClick = { runCatching { uriHandler.openUri("https://creators.spotify.com/") } }) { Text("Open Spotify for Creators") }
         OutlinedButton(onClick = { runCatching { uriHandler.openUri("https://studio.youtube.com/") } }) { Text("Open YouTube Studio") }
-        Text("This release supports a single imported recording and contiguous trims. Multitrack editing, transcription, camera switching, and automatic cleanup are not included.", color = palette.mutedText)
+        Text("This release supports a single imported recording with multiple keep sections. Multitrack editing, transcription, camera switching, and automatic cleanup are not included.", color = palette.mutedText)
     }
 }
