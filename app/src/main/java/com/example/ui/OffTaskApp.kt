@@ -29,6 +29,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Mic
@@ -70,6 +72,7 @@ import com.example.ui.screens.GrowthScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.RoadmapScreen
 import com.example.ui.screens.SystemScreen
+import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.OffTaskTheme
 
 private data class NavItemSpec(
@@ -83,6 +86,7 @@ private val NAV_ITEMS = listOf(
     NavItemSpec(AppTab.HOME, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
     NavItemSpec(AppTab.ROADMAP, R.string.nav_roadmap, Icons.Rounded.Map, Icons.Outlined.Map),
     NavItemSpec(AppTab.EPISODES, R.string.nav_episodes, Icons.Rounded.Mic, Icons.Outlined.Mic),
+    NavItemSpec(AppTab.STUDIO, R.string.nav_studio, Icons.Rounded.Movie, Icons.Outlined.Movie),
     NavItemSpec(
         AppTab.GROWTH,
         R.string.nav_growth,
@@ -246,6 +250,7 @@ fun OffTaskApp(
                                     onCopyText = copyToClipboard,
                                     onShareNotes = shareEpisodeNotes,
                                 )
+                                AppTab.STUDIO -> StudioScreen(episodes = uiState.episodes)
                                 AppTab.GROWTH -> GrowthScreen(
                                     onCopySocialDraft = {
                                         copyToClipboard(PlanData.SOCIAL_DRAFT, "Copied to clipboard!")
