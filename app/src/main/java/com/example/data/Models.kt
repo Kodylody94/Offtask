@@ -65,6 +65,7 @@ enum class AppTab(val route: String) {
     HOME("home"),
     ROADMAP("roadmap"),
     EPISODES("episodes"),
+    STUDIO("studio"),
     GROWTH("growth"),
     SYSTEM("system"),
 }
