@@ -7,3 +7,13 @@ app/build/
 *.log
 .env*
 !.env.example
+
+# Local podcast media exports & working schedules
+episode[0-9]*/
+social-push-*.csv
+
+# Cloudflare Worker build outputs & generated types
+web/dist/
+web/node_modules/
+web/.wrangler/
+web/worker-configuration.d.ts

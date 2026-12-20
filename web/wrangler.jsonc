@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "offtask-podcast",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-19",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "OFFTASK_TOPICS",
+      "id": "89811858e8664baeb3000c135ad57b82"
+    }
+  ],
+  "vars": {
+    "RSS_FEED_URL": "https://anchor.fm/s/10ffab9cc/podcast/rss",
+    "SITE_URL": "https://offtask-podcast.kody-loper.workers.dev"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}
