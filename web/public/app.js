@@ -178,7 +178,7 @@ function renderEpisodes(query = "") {
   }
 
   if (!cards.length) {
-    episodesList.innerHTML = `<article class="episode-card"><p>No episodes or transcript lines matched "<strong>${escapeHtml(query)}</strong>". Try searching "teacher", "Goonies", "Clue", or "Colorado".</p></article>`;
+    episodesList.innerHTML = `<article class="episode-card"><p>No episodes or transcript lines matched "<strong>${escapeHtml(query)}</strong>". Try searching "Goonies", "Clue", or "Colorado".</p></article>`;
     return;
   }
 
