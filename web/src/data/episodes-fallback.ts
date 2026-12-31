@@ -5,8 +5,8 @@ export const SHOW_COVER_URL =
 
 export const SHOW_LINKS = {
   spotify: "https://open.spotify.com/show/74NeloOKhEAP54ih0yhEhD",
-  apple: "https://podcasts.apple.com/us/search?term=Off%20Task%20Podcast",
-  youtube: "https://www.youtube.com/results?search_query=OFF+TASK+Podcast+Kody+Kiersten+Breonna",
+  apple: "https://podcasts.apple.com/us/podcast/off-task-podcast/id6849743895",
+  youtube: "https://www.youtube.com/@offtaskpodcastcrew",
   amazon: "https://music.amazon.com/podcasts/21794bb4-e0ea-4878-b26c-dcd8f8d1dade/off-task-podcast",
   pocketcasts: "https://pca.st/yfkduatr",
   rss: "https://anchor.fm/s/10ffab9cc/podcast/rss",
@@ -16,7 +16,7 @@ export const SHOW_LINKS = {
 export const FALLBACK_FEED: ParsedFeed = {
   showTitle: "OFF TASK Podcast",
   showDescription:
-    "The group chat out loud — Kody, Kiersten, and Breonna talk culture, teaching stories, 90s nostalgia, community theatre, relationships, and unexpected tangents. OFF-TASK. ON SUBJECT. Sometimes.",
+    "The group chat out loud — Kody, Kiersten, and Breonna talk culture, 90s nostalgia, community theatre, relationships, and unexpected tangents. OFF-TASK. ON SUBJECT. Sometimes.",
   episodes: [
     {
       id: "e43d8234-25e8-4651-a2f1-9f0b3902aa4b",
@@ -41,7 +41,7 @@ export const FALLBACK_FEED: ParsedFeed = {
       season: 1,
       title: "How did we get here?",
       description:
-        "Three friends, three different personalities, and absolutely no guarantee we'll stay on topic. In the debut episode of OFF TASK, Kody, Kiersten, and Breonna discuss how their friendship began, teaching stories, AR reading, summer pay myths, workplace frustrations, and why they started the show.",
+        "Three friends, three different personalities, and absolutely no guarantee we'll stay on topic. In the debut episode of OFF TASK, Kody, Kiersten, and Breonna discuss how their friendship began, AR reading, summer pay myths, workplace frustrations, and why they started the show.",
       pubDate: "Sat, 12 Dec 2026 20:44:50 GMT",
       pubTimestamp: Date.parse("Sat, 12 Dec 2026 20:44:50 GMT"),
       duration: "17:57",
