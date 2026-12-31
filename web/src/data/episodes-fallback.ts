@@ -11,6 +11,9 @@ export const SHOW_LINKS = {
   pocketcasts: "https://pca.st/yfkduatr",
   rss: "https://anchor.fm/s/10ffab9cc/podcast/rss",
   facebook: "https://www.facebook.com/profile.php?id=1411602608705828",
+  linktree: "https://linktr.ee/offtaskpodcastcrew",
+  instagram: "https://www.instagram.com/offtaskpodcastcrew2026/",
+  tiktok: "https://www.tiktok.com/@offtaskpodcastcrew",
 } as const;
 
 export const FALLBACK_FEED: ParsedFeed = {
